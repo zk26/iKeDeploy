@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">
+    {{ page.title }}
+    <span class="badge">计划于 {{ page.phase }} 实现</span>
+  </div>
+  <div class="panel-body">
+    <p class="placeholder-tip">软件框架已就绪，该模块将按规格书分阶段实现。规划功能：</p>
+    <ul class="feature-list">
+      {% for f in page.features %}
+      <li>{{ f }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>
+
+{% if active == 'settings' %}
+<div class="panel">
+  <div class="panel-head">当前配置（只读预览）</div>
+  <div class="panel-body">
+    <div class="kv"><span>监听地址</span><b>{{ settings.host }}:{{ settings.port }}</b></div>
+    <div class="kv"><span>PXE</span><span class="mono small">enabled={{ settings.pxe.enabled }} · dry_run={{ settings.pxe.dry_run }}</span></div>
+    <div class="kv"><span>部署策略</span><span class="mono small">max_concurrent={{ settings.deploy.max_concurrent }} · allow_disk_wipe={{ settings.deploy.allow_disk_wipe }}</span></div>
+    <div class="kv"><span>Agent</span><span class="mono small">heartbeat={{ settings.agent.heartbeat_interval }}s · poll={{ settings.agent.task_poll_interval }}s</span></div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 数据与日志（运行时生成）
+data/
+logs/
+payload/
+dist/
+dist_electron/
+build_server/
+ikedeploy-server.spec
+
+# Node
+node_modules/
+updates/
+
+# 其他
+.DS_Store
+Thumbs.db
+*.log
+
+# PyInstaller 中间产物（保留 build/icon.ico 与 build/installer.nsh）
+build/ikedeploy-server/

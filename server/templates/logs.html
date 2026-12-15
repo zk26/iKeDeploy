@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">
+    审计日志
+    <input id="audit-action" class="input input-sm" placeholder="操作类型，如 job_start / task_dispatch" onkeydown="if(event.key==='Enter')loadAudit()">
+    <button class="btn btn-plain" onclick="loadAudit()">查询</button>
+    <button class="btn btn-plain" onclick="document.getElementById('audit-action').value='';loadAudit()">清空条件</button>
+  </div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr><th>#</th><th>时间</th><th>类别</th><th>操作</th><th>目标</th><th>详情</th></tr></thead>
+      <tbody id="audit-rows"><tr><td colspan="6" class="placeholder-tip">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">PXE 实时事件（最近 50 条）</div>
+  <div class="panel-body">
+    <div id="pxe-events" class="mono small" style="max-height:280px;overflow-y:auto">加载中…</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/logs.js"></script>
+{% endblock %}

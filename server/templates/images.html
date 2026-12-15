@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">导入镜像</div>
+  <div class="panel-body">
+    <div class="form-row">
+      <input id="import-path" class="input" placeholder="ISO / WIM / ESD 文件的完整路径，如 D:\iso\Win11_23H2.iso">
+      <button class="btn btn-plain" onclick="browseFor('import-path', 'file', '选择镜像文件',
+        [{ name: '镜像文件', extensions: ['iso', 'wim', 'esd'] }])">浏览…</button>
+      <input id="import-index" class="input input-index" type="number" min="0" value="0" title="镜像索引，0=自动取第一个">
+      <button class="btn" onclick="startImport()">开始导入</button>
+    </div>
+    <p class="placeholder-tip" style="margin-top:8px">
+      ISO 会自动挂载并定位 install.wim / install.esd（需管理员权限）；
+      导入在后台执行（复制 + DISM 识别 + SHA256），列表自动刷新状态。
+    </p>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">镜像列表 <button class="btn btn-plain" onclick="loadImages()">刷新</button></div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr>
+        <th>名称</th><th>版本</th><th>架构</th><th>索引</th><th>大小</th><th>状态</th><th>SHA256</th><th>操作</th>
+      </tr></thead>
+      <tbody id="image-rows"><tr><td colspan="8" class="placeholder-tip">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/images.js"></script>
+{% endblock %}

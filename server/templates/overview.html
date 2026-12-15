@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-num">{{ stats.machines_total }}</div>
+    <div class="stat-label">总设备数</div>
+  </div>
+  <div class="stat-card ok">
+    <div class="stat-num">{{ stats.machines_online }}</div>
+    <div class="stat-label">在线设备</div>
+  </div>
+  <div class="stat-card run">
+    <div class="stat-num">{{ stats.deploying }}</div>
+    <div class="stat-label">装机中</div>
+  </div>
+  <div class="stat-card done">
+    <div class="stat-num">{{ stats.finished }}</div>
+    <div class="stat-label">已完成</div>
+  </div>
+  <div class="stat-card warn">
+    <div class="stat-num">{{ stats.driver_problem }}</div>
+    <div class="stat-label">驱动异常</div>
+  </div>
+</div>
+
+<div class="panel-grid">
+  <div class="panel">
+    <div class="panel-head">当前装机批次</div>
+    <div class="panel-body">
+      <div class="kv"><span>进行中批次</span><b>{{ stats.jobs_active }}</b></div>
+      <div class="kv"><span>批量装机模块</span><span class="badge">Phase 10 实现</span></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head">网络服务状态</div>
+    <div class="panel-body">
+      <div class="kv"><span>服务端地址</span><b>{{ stats.server_ip }}:{{ stats.port }}</b></div>
+      <div class="kv"><span>ProxyDHCP</span>
+        {% if stats.pxe_enabled %}<span class="badge run">已开启</span>
+        {% else %}<span class="badge">关闭</span>{% endif %}
+      </div>
+      <div class="kv"><span>DRY-RUN</span>
+        {% if stats.pxe_dry_run %}<span class="badge ok">默认安全模式</span>
+        {% else %}<span class="badge warn">正式应答</span>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head">系统信息</div>
+    <div class="panel-body">
+      <div class="kv"><span>运行版本</span><b>v{{ version }}</b></div>
+      <div class="kv"><span>运行时长</span><b>{{ stats.uptime_seconds }} 秒</b></div>
+      <div class="kv"><span>数据目录</span><span class="mono small">{{ stats.data_dir }}</span></div>
+      <div class="kv"><span>数据库</span><span class="mono small">{{ stats.database }}</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">模块进度</div>
+  <div class="module-grid">
+    {% for key, meta in modules.items() %}
+    <a href="/{{ key }}" class="module-card">
+      <div class="module-name">{{ meta.title }}</div>
+      <div class="module-phase">{{ meta.phase }}</div>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

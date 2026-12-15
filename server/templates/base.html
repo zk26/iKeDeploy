@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}{{ app_title }}{% endblock %}</title>
+<link rel="icon" type="image/png" href="/static/img/favicon.png">
+<link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <img class="brand-logo" src="/static/img/logo.png" alt="iKeDeploy" draggable="false">
+      <div class="brand-text">
+        <div class="brand-name">iKeDeploy</div>
+        <div class="brand-sub">ikee装机中心</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <a href="/" class="nav-item {% if active == 'overview' %}active{% endif %}">
+        <span class="nav-icon">◈</span>系统概览
+      </a>
+      {% for key, meta in modules.items() %}
+      <a href="/{{ key }}" class="nav-item {% if active == key %}active{% endif %}">
+        <span class="nav-icon">{{ nav_icons[key] | default('◇') }}</span>{{ meta.title }}
+      </a>
+      {% endfor %}
+    </nav>
+    <div class="sidebar-foot">
+      <div class="foot-line">教师机统一装机管理平台</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1>{% block page_title %}{% if active == 'overview' %}系统概览{% else %}{{ modules[active].title }}{% endif %}{% endblock %}</h1>
+        <span class="slogan">{{ app_slogan }}</span>
+      </div>
+      <div class="topbar-right">
+        <button id="update-chip" class="update-chip" title="点击检查更新">v{{ version }}</button>
+      </div>
+    </header>
+    <section class="content">
+      {% block content %}{% endblock %}
+    </section>
+  </main>
+</div>
+<script>window.__APP__ = { version: "{{ version }}" };</script>
+<script src="/static/js/app.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

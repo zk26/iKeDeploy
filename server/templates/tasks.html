@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">
+    任务列表
+    <select id="task-status" class="input input-sm" onchange="loadTasks()">
+      <option value="">全部状态</option>
+      <option value="pending">排队中</option>
+      <option value="dispatched">已下发</option>
+      <option value="succeeded">成功</option>
+      <option value="failed">失败</option>
+    </select>
+    <select id="task-kind" class="input input-sm" onchange="loadTasks()">
+      <option value="">全部类型</option>
+      <option value="collect_inventory">硬件采集</option>
+      <option value="install_drivers">驱动修复</option>
+    </select>
+    <button class="btn btn-plain" onclick="loadTasks()">刷新</button>
+  </div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr><th>#</th><th>设备</th><th>类型</th><th>状态</th><th>结果/错误</th><th>创建时间</th><th>操作</th></tr></thead>
+      <tbody id="task-rows"><tr><td colspan="7" class="placeholder-tip">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/tasks.js"></script>
+{% endblock %}

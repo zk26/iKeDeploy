@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">服务状态</div>
+  <div class="panel-body" id="settings-summary">加载中…</div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">DRY-RUN 保护开关</div>
+  <div class="panel-body">
+    <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
+      <input type="checkbox" id="dry-run-switch" onchange="toggleDryRun()">
+      <span>开启后 PXE 只记录请求不响应（<b>DRY-RUN</b>），用于测试期保护生产网络</span>
+    </label>
+    <p class="placeholder-tip" style="margin-top:8px">关闭 DRY-RUN 前请确认处于隔离装机网络。</p>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">存储目录 <button class="btn btn-plain" onclick="openDataDir()">打开数据目录</button></div>
+  <div class="panel-body">
+    <div class="form-row" style="margin-bottom:10px">
+      <input id="set-data-dir" class="input" placeholder="数据目录（默认为安装路径下的 data 目录）">
+      <button class="btn btn-plain" onclick="browseFor('set-data-dir', 'folder', '选择数据目录')">浏览…</button>
+    </div>
+    <div class="form-row" style="margin-bottom:10px">
+      <input id="set-payload-dir" class="input" placeholder="payload 目录（引导文件 / 镜像 / 驱动库存放位置）">
+      <button class="btn btn-plain" onclick="browseFor('set-payload-dir', 'folder', '选择 payload 目录')">浏览…</button>
+    </div>
+    <div class="form-row">
+      <button class="btn" onclick="saveDirs()">保存目录设置</button>
+      <button class="btn btn-plain" onclick="resetDirs()">恢复默认</button>
+    </div>
+    <p class="placeholder-tip" style="margin-top:8px">
+      目录默认位于应用数据目录下，可修改到其他磁盘；清空输入框或点"恢复默认"即回到默认位置。
+      保存后需<b>重启应用</b>生效。
+    </p>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">引导文件清单（payload）</div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr><th>范围</th><th>文件</th><th>大小</th></tr></thead>
+      <tbody id="payload-rows"><tr><td colspan="3" class="placeholder-tip">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/settings.js"></script>
+{% endblock %}

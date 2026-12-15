@@ -1,0 +1,349 @@
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, shell } = require('electron');
+const { createUpdater } = require('./iKeDeploy-update');
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+const { spawn } = require('child_process');
+
+/* 主进程文件日志：Electron GUI 输出无法重定向，统一写 data/electron.log 排障 */
+function logLine(level, message) {
+  try {
+    const packaged = fs.existsSync(path.join(process.resourcesPath, 'server', 'ikedeploy-server.exe'));
+    const dir = packaged ? path.join(app.getPath('userData'), 'data') : path.join(__dirname, '..', 'data');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'electron.log'),
+      new Date().toISOString() + ' | ' + level + ' | ' + message + '\n');
+  } catch (e) { /* 日志失败不影响运行 */ }
+}
+
+/* ------------------------------------------------------------------ *
+ * 运行模式与数据目录
+ * - 开发模式：源码目录运行 Python 服务端，数据放在项目 data/
+ * - 安装模式：启动打包好的 ikedeploy-server.exe（extraResources），
+ *   数据放在 %APPDATA%/iKeDeploy，升级重装不影响数据
+ * ------------------------------------------------------------------ */
+
+const SERVER_PORT = Number(process.env.IKEDEPLOY_PORT) || 8080;
+const BASE_URL = 'http://127.0.0.1:' + SERVER_PORT;
+
+/* 运行模式检测：Electron 33 的 app.isPackaged 在开发模式也可能为 true，
+   改用「resources/server/ikedeploy-server.exe 是否存在」判断安装模式 */
+const PACKAGED_SERVER_EXE = path.join(process.resourcesPath, 'server', 'ikedeploy-server.exe');
+const IS_PACKAGED = fs.existsSync(PACKAGED_SERVER_EXE);
+
+logLine('info', '主进程模块加载：port=' + SERVER_PORT + ' packaged=' + IS_PACKAGED);
+
+/* 安装目录可写探测：写入测试文件后立即删除 */
+function isWritable(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, '.write-test');
+    fs.writeFileSync(probe, 'ok');
+    fs.unlinkSync(probe);
+    return true;
+  } catch (e) { return false; }
+}
+
+function resolveDataDir() {
+  if (!IS_PACKAGED) {
+    const devDir = path.join(__dirname, '..', 'data');
+    fs.mkdirSync(devDir, { recursive: true });
+    return devDir;
+  }
+  /* 默认跟随安装路径：<安装目录>\data（用户要求，不落 C 盘 AppData）。
+     仅当装进受保护目录（如 Program Files）不可写时才回退 AppData */
+  const installDataDir = path.join(path.dirname(process.execPath), 'data');
+  if (isWritable(installDataDir)) return installDataDir;
+  const fallback = path.join(app.getPath('userData'), 'data');
+  fs.mkdirSync(fallback, { recursive: true });
+  logLine('warn', '安装目录下 data 不可写，数据目录回退 AppData：' + fallback);
+  return fallback;
+}
+
+function resolveServerCommand() {
+  if (!IS_PACKAGED) {
+    return { command: process.env.IKEDEPLOY_PYTHON || 'python', args: ['main.py', '--port', String(SERVER_PORT)], cwd: path.join(__dirname, '..') };
+  }
+  if (!fs.existsSync(PACKAGED_SERVER_EXE)) throw new Error('找不到服务端内核：' + PACKAGED_SERVER_EXE);
+  return { command: PACKAGED_SERVER_EXE, args: ['--port', String(SERVER_PORT)], cwd: path.dirname(PACKAGED_SERVER_EXE) };
+}
+
+/* ------------------------------------------------------------------ *
+ * Python 服务端生命周期
+ * ------------------------------------------------------------------ */
+
+let serverProcess = null;
+let quitting = false;
+
+/* 目录覆盖配置：data/data-config.json 由设置页写入，重启生效
+   { "data_dir": "...", "payload_dir": "..." } */
+function resolveDirOverrides(defaultDataDir) {
+  try {
+    const configPath = path.join(defaultDataDir, 'data-config.json');
+    if (!fs.existsSync(configPath)) return {};
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const overrides = {};
+    if (config.data_dir && fs.existsSync(config.data_dir)) {
+      overrides.dataDir = config.data_dir;
+    }
+    if (config.payload_dir && fs.existsSync(config.payload_dir)) {
+      overrides.payloadDir = config.payload_dir;
+    }
+    return overrides;
+  } catch (e) {
+    logLine('warn', '读取目录覆盖配置失败：' + e.message);
+    return {};
+  }
+}
+
+function startServer() {
+  const defaultDataDir = resolveDataDir();
+  const overrides = resolveDirOverrides(defaultDataDir);
+  const dataDir = overrides.dataDir || defaultDataDir;
+  const { command, args, cwd } = resolveServerCommand();
+  logLine('info', '启动服务端内核：' + command + ' ' + args.join(' ') +
+    ' data=' + dataDir +
+    (overrides.payloadDir ? ' payload=' + overrides.payloadDir : ''));
+  serverProcess = spawn(command, args, {
+    cwd,
+    env: {
+      ...process.env,
+      IKEDEPLOY_DATA_DIR: dataDir,
+      ...(overrides.payloadDir ? { IKEDEPLOY_PAYLOAD_DIR: overrides.payloadDir } : {}),
+      IKEDEPLOY_PORT: String(SERVER_PORT),
+      PYTHONUNBUFFERED: '1'
+    },
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  serverProcess.stdout.on('data', d => logLine('server', String(d).trim()));
+  serverProcess.stderr.on('data', d => logLine('server-err', String(d).trim()));
+  serverProcess.on('error', err => logLine('error', '服务端内核启动失败：' + err.message));
+  serverProcess.on('exit', code => {
+    logLine('info', '服务端内核退出，code=' + code);
+    serverProcess = null;
+  });
+  return serverProcess;
+}
+
+function stopServer() {
+  if (!serverProcess) return;
+  const child = serverProcess;
+  serverProcess = null;
+  try { child.kill(); } catch (e) {}
+  // 给内核 3 秒优雅退出，超时强杀（防止占用端口残留）
+  setTimeout(() => {
+    try { if (!child.killed) child.kill('SIGKILL'); } catch (e) {}
+  }, 3000).unref();
+}
+
+function waitForServer(timeoutMs) {
+  // 打包版 PyInstaller 内核冷启动实测约 20 秒，超时取 90 秒留足余量
+  const deadline = Date.now() + (timeoutMs || 90000);
+  return new Promise((resolve, reject) => {
+    const attempt = () => {
+      const request = http.get(BASE_URL + '/api/v1/health', { timeout: 2000 }, response => {
+        response.resume();
+        if (response.statusCode === 200) return resolve();
+        retry();
+      });
+      request.on('error', retry);
+      request.on('timeout', () => { request.destroy(); retry(); });
+    };
+    const retry = () => {
+      if (Date.now() > deadline) return reject(new Error('服务端内核启动超时（' + BASE_URL + '）'));
+      setTimeout(attempt, 400);
+    };
+    attempt();
+  });
+}
+
+/* ------------------------------------------------------------------ *
+ * 更新（软件内直接更新，多源测速选节点，SHA-256 校验兜底）
+ * ------------------------------------------------------------------ */
+
+let updater = null;
+let updateState = { status: '', offer: null, busy: false };
+let lastOffer = null;
+
+function readAppVersion() {
+  return app.getVersion();
+}
+
+function setUpdateState(state) {
+  updateState = { ...updateState, ...state };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('ikedeploy:update-state', { ...updateState, appVersion: readAppVersion() });
+  }
+}
+
+function checkForUpdates() {
+  if (!updater || updateState.busy) return Promise.resolve(updateState);
+  setUpdateState({ status: '正在检查更新…', busy: true, offer: null });
+  return updater.check().then(offer => {
+    if (offer) { lastOffer = offer; }
+    setUpdateState({
+      status: offer ? '发现新版本 v' + offer.version : '已是最新版本 v' + readAppVersion(),
+      offer, busy: false
+    });
+    return updateState;
+  }).catch(error => {
+    setUpdateState({ status: error.message, busy: false });
+    return updateState;
+  });
+}
+
+async function installUpdate() {
+  setUpdateState({ busy: true, status: '正在下载更新…' });
+  let downloaded;
+  let keep = false;
+  try {
+    downloaded = await updater.download();
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    setUpdateState({ status: '正在启动安装程序…' });
+    const args = ['--updated', '--force-run', '/S', '/D=' + path.dirname(process.execPath)];
+    const installer = spawn(downloaded.file, args, { detached: true, stdio: 'ignore', windowsHide: true });
+    await new Promise((resolve, reject) => {
+      installer.once('error', reject);
+      installer.once('spawn', () => { installer.unref(); resolve(); });
+    });
+    keep = true;
+    quitting = true;
+    app.quit();
+  } catch (error) {
+    const cancelled = String(error.message || '').indexOf('已取消') >= 0;
+    setUpdateState({
+      status: cancelled ? '已取消下载更新，可重新点击版本号检测更新' : '更新未完成：' + error.message,
+      busy: false,
+      offer: cancelled ? null : lastOffer
+    });
+  } finally {
+    if (downloaded && !keep) {
+      await fs.promises.rm(downloaded.folder, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+}
+
+function registerUpdateIpc() {
+  const trusted = event => mainWindow && !mainWindow.isDestroyed() &&
+    event.sender === mainWindow.webContents;
+  ipcMain.handle('ikedeploy:update-state', event => trusted(event) ? { ...updateState, appVersion: readAppVersion() } : null);
+  ipcMain.handle('ikedeploy:update-check', async event => {
+    if (trusted(event)) await checkForUpdates();
+    return { ...updateState, appVersion: readAppVersion() };
+  });
+  ipcMain.handle('ikedeploy:update-choice', (event, choice) => {
+    if (!trusted(event) || updateState.busy) return;
+    if (choice === 'now' && updateState.offer) void installUpdate();
+  });
+  ipcMain.handle('ikedeploy:update-cancel', event => trusted(event) ? !!(updater && updater.cancelDownload()) : false);
+}
+
+function registerAppIpc() {
+  ipcMain.handle('ikedeploy:info', () => ({
+    dataDir: resolveDataDir(),
+    appVersion: readAppVersion(),
+    serverUrl: BASE_URL,
+    platform: process.platform
+  }));
+}
+
+/* ------------------------------------------------------------------ *
+ * 目录选择 / 打开目录（页面"浏览"按钮使用）
+ * ------------------------------------------------------------------ */
+ipcMain.handle('ikedeploy:pick-path', async (_event, options) => {
+  const props = options && options.mode === 'folder'
+    ? ['openDirectory']
+    : (options && options.mode === 'both' ? ['openFile', 'openDirectory'] : ['openFile']);
+  const dialogOptions = {
+    title: (options && options.title) || '选择路径',
+    properties: props,
+  };
+  if (Array.isArray(options && options.filters)) {
+    dialogOptions.filters = options.filters;
+  }
+  const result = await dialog.showOpenDialog(mainWindow, dialogOptions);
+  if (result.canceled || !result.filePaths.length) return null;
+  return result.filePaths[0];
+});
+
+ipcMain.handle('ikedeploy:open-path', async (_event, target) => {
+  if (typeof target !== 'string' || !target) return false;
+  return shell.openPath(target);
+});
+
+/* ------------------------------------------------------------------ *
+ * 应用窗口
+ * ------------------------------------------------------------------ */
+
+let mainWindow = null;
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1080,
+    minHeight: 700,
+    show: false,
+    backgroundColor: '#f5f7fb',
+    title: 'iKeDeploy｜ikee装机中心',
+    /* 打包模式用 exe 内嵌图标，开发模式用 assets/icon.png */
+    icon: IS_PACKAGED ? undefined : path.join(__dirname, '..', 'assets', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'iKeDeploy-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  Menu.setApplicationMenu(null);
+  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.loadURL(BASE_URL + '/');
+  // 控制台内链接一律走系统浏览器，避免窗口被跳走
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(async () => {
+    logLine('info', '应用就绪，开始启动服务端内核');
+    try {
+      startServer();
+      await waitForServer(30000);
+      updater = createUpdater(net.fetch, readAppVersion(), status => setUpdateState({ status }));
+    } catch (error) {
+      logLine('error', '启动失败：' + String(error.message || error));
+      dialog.showErrorBox('iKeDeploy 启动失败', String(error.message || error));
+      app.quit();
+      return;
+    }
+    logLine('info', '服务端内核就绪，创建主窗口');
+    registerAppIpc();
+    registerUpdateIpc();
+    createWindow();
+    mainWindow.webContents.once('did-finish-load', () => {
+      // 启动后自动检查一次更新
+      void checkForUpdates();
+    });
+  });
+
+  process.on('uncaughtException', err => logLine('error', 'uncaughtException: ' + (err.stack || err.message)));
+  process.on('unhandledRejection', reason => logLine('error', 'unhandledRejection: ' + String(reason)));
+
+  app.on('before-quit', () => { quitting = true; stopServer(); });
+  app.on('window-all-closed', () => app.quit());
+  app.on('quit', () => stopServer());
+}

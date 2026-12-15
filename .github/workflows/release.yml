@@ -1,0 +1,74 @@
+name: Build and Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 设置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 运行服务端测试
+        run: |
+          pip install -r requirements.txt
+          python -m pytest tests -q
+
+      - name: 构建 Python 服务端内核
+        run: powershell -ExecutionPolicy Bypass -File scripts/build_server.ps1
+
+      - name: 安装 Electron 依赖
+        run: npm ci
+
+      - name: 构建 NSIS 安装程序
+        run: npx electron-builder --win --x64
+
+      - name: 生成 SHA256 校验文件
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dist_electron -Filter "iKedeploy-*-setup.exe" | Select-Object -First 1
+          if (-not $exe) { throw "未找到安装包" }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($exe.Name)" | Out-File "$($exe.FullName).sha256" -Encoding ascii
+          Write-Host "SHA256: $hash"
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: |
+            dist_electron/*.exe
+            dist_electron/*.sha256
+
+      - name: 创建 Release 并上传
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist_electron/*.exe
+            dist_electron/*.sha256
+          body: |
+            ## iKeDeploy｜ikee装机中心
+
+            一键部署 · 智能运维 · 高效管理
+
+            ### 安装说明
+            - 下载安装程序，按向导完成安装（标准安装程序，支持卸载）
+            - 软件内点击版本号即可检查并安装更新（多源自动测速，GitHub / Gitee / 镜像，SHA-256 校验）
+          draft: false
+          prerelease: false

@@ -1,0 +1,70 @@
+name: Update latest.json
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发布标签（如 v0.1.0）'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: latest-json
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: 拉取发布信息
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            gh api "repos/$REPO/releases/tags/$TAG" > "$RUNNER_TEMP/release.json" || true
+            COUNT=$(jq '[.assets[]? | select(.name | test("(?i)^ikedeploy.*\\.exe$")) | select(.digest != null and .digest != "")] | length' "$RUNNER_TEMP/release.json" 2>/dev/null || echo 0)
+            if [ "${COUNT:-0}" -ge 1 ]; then
+              echo "安装包与摘要已就绪"
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "等待安装包上传超时（10 分钟）"
+              exit 1
+            fi
+            echo "第 $i 次等待安装包上传…"
+            sleep 20
+          done
+
+      - name: 生成 updates/latest.json
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p updates
+          node "$GITHUB_WORKSPACE/.github/scripts/gen-latest.js" "$RUNNER_TEMP/release.json" "updates/latest.json"
+
+      - name: 提交并推送
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- updates/latest.json; then
+            echo "latest.json 无变化"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add updates/latest.json
+          git commit -m "chore: 更新 latest.json 到 ${{ github.event.release.tag_name || inputs.tag }}"
+          git push origin HEAD:main

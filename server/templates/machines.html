@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">
+    设备列表
+    <input id="machine-search" class="input input-sm" placeholder="搜索主机名 / MAC / 主板型号" onkeydown="if(event.key==='Enter')loadMachines()">
+    <select id="machine-stage" class="input input-sm" onchange="loadMachines()">
+      <option value="">全部状态</option>
+      <option value="online">在线</option>
+      <option value="deploying">部署中</option>
+      <option value="driver_problem">驱动异常</option>
+      <option value="finished">已完成</option>
+    </select>
+    <button class="btn btn-plain" onclick="batchRepair()">批量修复驱动</button>
+    <button class="btn btn-plain" onclick="loadMachines()">刷新</button>
+  </div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr>
+        <th>主机名</th><th>MAC</th><th>主板</th><th>CPU</th><th>内存</th>
+        <th>系统</th><th>异常设备</th><th>状态</th><th>最后在线</th><th>操作</th>
+      </tr></thead>
+      <tbody id="machine-rows"><tr><td colspan="10" class="placeholder-tip">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="machine-detail" class="modal-mask" style="display:none">
+  <div class="modal">
+    <div class="panel-head">设备详情 <button class="btn btn-plain" onclick="closeDetail()">关闭</button></div>
+    <div class="panel-body" id="machine-detail-body">加载中…</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/machines.js"></script>
+{% endblock %}

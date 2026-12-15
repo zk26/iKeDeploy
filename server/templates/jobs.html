@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">创建装机批次</div>
+  <div class="panel-body">
+    <div class="form-row" style="margin-bottom:10px">
+      <input id="job-name" class="input input-sm" placeholder="批次名称，如：3 号机房周一装机">
+      <select id="job-image" class="input input-sm"></select>
+      <button class="btn" onclick="createJob()">创建批次</button>
+    </div>
+    <p class="placeholder-tip" style="margin-bottom:6px">勾选目标设备（来自机器台账，Agent 注册后出现）：</p>
+    <div id="target-list" class="target-grid">加载中…</div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">批次列表 <button class="btn btn-plain" onclick="loadJobs()">刷新</button></div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr>
+        <th>批次</th><th>状态</th><th>破坏性授权</th><th>进度</th><th>创建时间</th><th>操作</th>
+      </tr></thead>
+      <tbody id="job-rows"><tr><td colspan="6" class="placeholder-tip">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/jobs.js"></script>
+{% endblock %}

@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">网络服务控制</div>
+  <div class="panel-body">
+    <div class="kv"><span>服务端地址</span><b id="pxe-server">-</b></div>
+    <div class="kv"><span>ProxyDHCP（UDP <span id="dhcp-port">67</span>）</span>
+      <button id="btn-pxe" class="btn" onclick="togglePxe()">开启 PXE 服务</button>
+    </div>
+    <div class="kv"><span>TFTP（UDP <span id="tftp-port">69</span>）</span>
+      <span id="tftp-state" class="badge">未启动</span>
+    </div>
+    <div class="kv"><span>DRY-RUN 安全模式</span>
+      <button id="btn-dryrun" class="btn" onclick="toggleDryRun()">-</button>
+    </div>
+    <p class="placeholder-tip" style="margin-top:10px">
+      ProxyDHCP 只提供 PXE 引导信息，不分配 IP 地址。DRY-RUN 开启时仅记录日志不发送应答；
+      关闭前请先在隔离网络验证与现有 DHCP 的兼容性。
+    </p>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">架构映射（Option 93 → 引导文件）</div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr><th>Option 93</th><th>架构</th><th>TFTP 引导文件</th></tr></thead>
+      <tbody>
+        <tr><td>0x0000</td><td>Legacy BIOS</td><td class="mono">undionly.kpxe</td></tr>
+        <tr><td>0x0006</td><td>EFI IA32</td><td class="mono">ipxe32.efi</td></tr>
+        <tr><td>0x0007</td><td>EFI BC</td><td class="mono">ipxe.efi</td></tr>
+        <tr><td>0x0009</td><td>EFI x86-64</td><td class="mono">ipxe.efi</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">引导文件清单（缺失可在线下载）</div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr><th>文件</th><th>说明</th><th>服务</th><th>状态</th><th>大小</th><th>操作</th></tr></thead>
+      <tbody id="boot-files"><tr><td colspan="6" class="placeholder-tip">加载中…</td></tr></tbody>
+    </table>
+    <p class="placeholder-tip" style="margin-top:8px">
+      iPXE 引导文件与 wimboot 可点击"下载"在线获取（GitHub 直连 / 国内加速自动切换）；
+      bootmgr / BCD / boot.wim 属 Windows ADK 产物，请运行 scripts\build_winpe.ps1 构建；
+      bootstrap.ipxe 由服务端内置生成，无需准备。
+    </p>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">PXE 请求实时日志 <span class="badge">每 3 秒自动刷新</span></div>
+  <div class="panel-body">
+    <div id="pxe-events" class="event-list"><p class="placeholder-tip">暂无事件</p></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/pxe.js"></script>
+{% endblock %}

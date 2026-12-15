@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">导入驱动包</div>
+  <div class="panel-body">
+    <div class="form-row">
+      <input id="driver-path" class="input" placeholder="驱动包 zip / 7z 压缩包或目录的完整路径">
+      <button class="btn btn-plain" onclick="browseFor('driver-path', 'both', '选择驱动包',
+        [{ name: '压缩包', extensions: ['zip', '7z'] }])">浏览…</button>
+      <input id="driver-name" class="input input-sm" placeholder="名称（可选）">
+      <button class="btn" onclick="importDriver()">导入</button>
+    </div>
+    <p class="placeholder-tip" style="margin-top:8px">
+      导入后自动解析包内全部 INF 的硬件 ID（PCI\VEN / USB\VID / ACPI\ / *PNP）。
+    </p>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">驱动包列表 <button class="btn btn-plain" onclick="loadPacks()">刷新</button></div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr><th>名称</th><th>INF 数</th><th>硬件 ID 数</th><th>大小</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody id="pack-rows"><tr><td colspan="6" class="placeholder-tip">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">主板驱动映射</div>
+  <div class="panel-body">
+    <div class="form-row" style="margin-bottom:10px">
+      <input id="map-vendor" class="input input-sm" placeholder="主板厂商">
+      <input id="map-product" class="input input-sm" placeholder="主板型号">
+      <select id="map-pack" class="input input-sm"></select>
+      <button class="btn btn-plain" onclick="addMapping()">添加映射</button>
+    </div>
+    <table class="data-table">
+      <thead><tr><th>主板厂商</th><th>主板型号</th><th>驱动包</th><th>优先级</th><th>来源</th><th>操作</th></tr></thead>
+      <tbody id="map-rows"><tr><td colspan="6" class="placeholder-tip">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+<div id="machine-detail" class="modal-mask" style="display:none">
+  <div class="modal">
+    <div class="panel-head">详情 <button class="btn btn-plain" onclick="closeDetail()">关闭</button></div>
+    <div class="panel-body" id="machine-detail-body">加载中…</div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/drivers.js"></script>
+{% endblock %}
