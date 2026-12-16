@@ -15,6 +15,23 @@
   --radius: 10px;
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* 自定义滚动条：细圆角，悬停加深（页面日志列表/表格/弹窗等可滚动区域生效） */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #c9d3e3;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: #a5b4cb; }
+::-webkit-scrollbar-corner { background: transparent; }
+
 body {
   font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
   background: var(--bg); color: var(--text); font-size: 14px;

@@ -1,7 +1,7 @@
 # PROJECT_STATUS
 
 ## 当前版本
-v0.1.2
+v1.0.0（首个正式版：快速装机全流程可用）
 
 ## 当前阶段
 Phase 10 完成（统一管理与收尾：概览/任务/日志/设置四页真实数据 + 打包联调）。全部规格书阶段已完成
@@ -137,9 +137,11 @@ Phase 10 完成（统一管理与收尾：概览/任务/日志/设置四页真�
 - build/icon.ico：应用/安装器图标（electron-builder 默认取 build/icon.ico）
 - server/static/img/logo.png（侧边栏 40×40 显示）、favicon.png（页面标签）、assets/icon.png（开发模式窗口图标）
 
+- v1.0.0（2026-12-16）：自定义滚动条（细圆角、悬停加深、全局生效）；网络服务控制上移系统概览；
+  PXE 页精简；设备列表批量采集/删除；装机版资源路径修复；应答范围（起始~结束）+ PXE 应答自动登记
+
 ## 最近测试
-pytest tests：147 passed（新增设备管理：网段扫描校验、PXE 发现、设备登记、快速装机/无人值守开关、
-任务进行中检测）
+pytest tests：147 passed（设备登记核心、应答范围、快速装机/无人值守开关、任务进行中检测）
 打包联调：PyInstaller onedir 构建 → ikedeploy-server.exe（约 20 秒冷启动后 health ok，
 9 个页面全 200，概览/设置/任务/审计 API 正常）
 注意：Electron 等待内核就绪的超时需覆盖 PyInstaller 冷启动时长（开发模式秒级，打包版约 20 秒）
