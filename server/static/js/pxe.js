@@ -29,6 +29,14 @@
     } catch (e) { /* 网络抖动时保留旧状态 */ }
   }
 
+  /* 任务状态全局快照：refreshBootFiles 渲染按钮时据此显示进度 */
+  let dlStatus = { state: 'idle', name: null, percent: null };
+  let autoStatus = { stage: 'idle' };
+
+  function autoBusy() {
+    return !['idle', 'done', 'error'].includes(autoStatus.stage);
+  }
+
   async function refreshBootFiles() {
     try {
       const r = await fetch('/api/v1/boot/catalog');
@@ -37,13 +45,25 @@
       const rows = files.map(f => {
         let action = '<span class="placeholder-tip">-</span>';
         if (f.kind === 'download') {
-          action = f.exists
-            ? '<button class="btn btn-plain" onclick="downloadBootfile(\'' + f.name + '\')">重新下载</button>'
-            : '<button class="btn" onclick="downloadBootfile(\'' + f.name + '\')">在线下载</button>';
+          if (dlStatus.state === 'downloading' && dlStatus.name === f.name) {
+            // 当前下载任务：按钮显示百分比（服务器未给出总大小时显示省略号）
+            const pct = dlStatus.percent != null ? ' ' + dlStatus.percent + '%' : '…';
+            action = '<button class="btn" disabled>下载中' + pct + '</button>';
+          } else if (dlStatus.state === 'downloading') {
+            action = '<button class="btn btn-plain" disabled>排队等待</button>';
+          } else {
+            action = f.exists
+              ? '<button class="btn btn-plain" onclick="downloadBootfile(\'' + f.name + '\')">重新下载</button>'
+              : '<button class="btn" onclick="downloadBootfile(\'' + f.name + '\')">在线下载</button>';
+          }
         } else if (f.kind === 'build') {
-          action = f.exists
-            ? '<span class="badge ok">ADK 构建</span>'
-            : '<button class="btn" onclick="autoDeployWinpe()">一键部署</button>';
+          if (autoBusy()) {
+            action = '<button class="btn" disabled>部署中…</button>';
+          } else {
+            action = f.exists
+              ? '<span class="badge ok">ADK 构建</span>'
+              : '<button class="btn" onclick="autoDeployWinpe()">一键部署</button>';
+          }
         } else {
           action = '<span class="badge ok">内置</span>';
         }
@@ -57,23 +77,35 @@
     } catch (e) { /* 保留旧状态 */ }
   }
 
-  window.downloadBootfile = async function (name) {
-    const rows = document.getElementById('boot-files');
-    const btn = Array.from(rows.querySelectorAll('button')).find(b => b.getAttribute('onclick').indexOf("'" + name + "'") >= 0);
-    if (btn) { btn.disabled = true; btn.textContent = '下载中…'; }
+  /* 下载任务 1 秒轮询：按钮显示 下载中 xx%，结束后刷新清单并提示失败原因 */
+  let dlTimer = null;
+
+  async function pollDownload() {
     try {
-      const r = await fetch('/api/v1/boot/download/' + name, { method: 'POST' });
-      if (r.ok) {
-        refreshBootFiles();
-      } else {
-        const detail = (await r.json()).detail || '下载失败';
-        alert(detail);
-        if (btn) { btn.disabled = false; btn.textContent = '重试下载'; }
-      }
-    } catch (e) {
-      alert('下载失败：' + e);
-      if (btn) { btn.disabled = false; btn.textContent = '重试下载'; }
+      const r = await fetch('/api/v1/boot/download-status');
+      if (!r.ok) return;
+      dlStatus = await r.json();
+    } catch (e) { return; }
+    refreshBootFiles();
+    if (dlStatus.state === 'downloading') {
+      if (!dlTimer) dlTimer = setInterval(pollDownload, 1000);
+      return;
     }
+    clearInterval(dlTimer); dlTimer = null;
+    if (dlStatus.state === 'error') {
+      alert('下载失败（' + dlStatus.name + '）：' + dlStatus.error);
+    }
+  }
+
+  window.downloadBootfile = async function (name) {
+    const r = await fetch('/api/v1/boot/download/' + name, { method: 'POST' });
+    if (!r.ok) {
+      alert('启动下载失败：' + (await r.json()).detail);
+      return;
+    }
+    dlStatus = { state: 'downloading', name: name, percent: null };
+    refreshBootFiles();
+    pollDownload();
   };
 
   let autoDeployTimer = null;
@@ -84,37 +116,39 @@
     const r = await fetch('/api/v1/boot/winpe/auto-deploy', { method: 'POST' });
     if (!r.ok) { alert('启动失败：' + (await r.json()).detail); return; }
     pollAutoDeploy();
-    if (!autoDeployTimer) autoDeployTimer = setInterval(pollAutoDeploy, 3000);
   };
 
   async function pollAutoDeploy() {
-    const r = await fetch('/api/v1/boot/winpe/auto-status');
-    if (!r.ok) return;
-    const s = await r.json();
+    try {
+      const r = await fetch('/api/v1/boot/winpe/auto-status');
+      if (!r.ok) return;
+      autoStatus = await r.json();
+    } catch (e) { return; }
+    const s = autoStatus;
     const bar = document.getElementById('autodeploy-status');
-    if (!bar) return;
-    if (s.stage === 'idle') { bar.style.display = 'none'; return; }
-    bar.style.display = 'block';
-    if (s.stage === 'error') {
-      bar.innerHTML = '<span class="danger-text">一键部署失败：' + escDetail(s.error) + '</span>';
-      clearInterval(autoDeployTimer); autoDeployTimer = null;
-      refreshBootFiles();
-      return;
+    if (bar) {
+      if (s.stage === 'idle') {
+        bar.style.display = 'none';
+      } else if (s.stage === 'error') {
+        bar.innerHTML = '<span class="danger-text">一键部署失败：' + escDetail(s.error) + '</span>';
+      } else if (s.stage === 'done') {
+        bar.innerHTML = '<span class="badge ok">WinPE 引导文件部署完成</span> ' +
+          '<span class="small">' + escDetail(s.message) + '</span>';
+      } else {
+        bar.innerHTML = '<span class="badge run">进行中</span> ' +
+          '<span class="small">' + escDetail(s.message || s.stage) + '</span>';
+        bar.style.display = 'block';
+      }
     }
-    if (s.stage === 'done') {
-      bar.innerHTML = '<span class="badge ok">WinPE 引导文件部署完成</span> ' +
-        '<span class="small">' + escDetail(s.message) + '</span>';
-      clearInterval(autoDeployTimer); autoDeployTimer = null;
-      refreshBootFiles();
-      return;
-    }
-    bar.innerHTML = '<span class="badge run">进行中</span> ' +
-      '<span class="small">' + escDetail(s.message || s.stage) + '</span>';
+    // 一键部署期间四个 WinPE 按钮显示「部署中…」，结束后恢复并刷新清单
+    refreshBootFiles();
   }
 
   refresh();
   refreshBootFiles();
   pollAutoDeploy();
+  pollDownload();
   setInterval(refresh, 3000);
+  setInterval(pollAutoDeploy, 3000);
   setInterval(refreshBootFiles, 15000);
 })();

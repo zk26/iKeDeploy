@@ -101,6 +101,58 @@ def test_boot_download_rejects_non_downloadable():
     assert client.post("/api/v1/boot/download/not-exist.bin").status_code == 400
 
 
+def test_boot_download_background_job(monkeypatch):
+    """下载改为后台任务：接口立即返回，进度可轮询，成功后文件落盘。
+
+    用户要求：下载/构建按钮要有进度反馈（下载中 xx% / 部署中…）。
+    """
+    from server.api import boot as boot_api
+
+    # 模拟真实下载：写出合法大小的二进制内容
+    def fake_fetch(url, target, timeout=120, progress=None):
+        target.write_bytes(b"\x00" * 8192)
+        if progress:
+            progress(4096, 8192)
+            progress(8192, 8192)
+
+    monkeypatch.setattr(boot_api, "_fetch", fake_fetch)
+
+    # 复位任务状态，避免其他用例残留
+    with boot_api._dl_lock:
+        boot_api._dl_state.update({"name": None, "state": "idle", "percent": None,
+                                   "downloaded": 0, "detail": "", "error": ""})
+
+    response = client.post("/api/v1/boot/download/wimboot")
+    assert response.status_code == 200
+    assert response.json()["started"] is True
+
+    # 轮询至任务结束（最长 5 秒）
+    import time
+    final = None
+    for _ in range(50):
+        status = client.get("/api/v1/boot/download-status").json()
+        if status["state"] != "downloading":
+            final = status
+            break
+        time.sleep(0.1)
+    assert final is not None and final["state"] == "done", final
+    assert final["percent"] == 100
+    assert (boot_api.BOOT_DIR / "wimboot").is_file()
+
+    # 任务结束后可以再次发起下载；下载中再发起返回 409
+    with boot_api._dl_lock:
+        boot_api._dl_state.update({"name": "wimboot", "state": "downloading",
+                                   "percent": None, "downloaded": 0,
+                                   "detail": "", "error": ""})
+    response = client.post("/api/v1/boot/download/wimboot")
+    assert response.status_code == 409
+    assert "已有下载任务进行中" in response.json()["detail"]
+    (boot_api.BOOT_DIR / "wimboot").unlink(missing_ok=True)
+    with boot_api._dl_lock:
+        boot_api._dl_state.update({"name": None, "state": "idle", "percent": None,
+                                   "downloaded": 0, "detail": "", "error": ""})
+
+
 def test_startnet_no_hardcoded_ip():
     """规格书 §7.5：WinPE 脚本不得写死服务器 IP。"""
     content = (PROJECT_ROOT / "winpe" / "startnet.cmd").read_text(encoding="utf-8")

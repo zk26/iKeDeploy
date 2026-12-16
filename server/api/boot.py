@@ -12,6 +12,7 @@ import re
 import shutil
 import tarfile
 import tempfile
+import threading
 import urllib.request
 from pathlib import Path
 
@@ -90,11 +91,22 @@ def _candidate_urls(base_url: str) -> list[str]:
     return urls
 
 
-def _fetch(url: str, target: Path, timeout: int = 120) -> None:
-    request = urllib.request.Request(url, headers={"User-Agent": "iKeDeploy/0.1"})
+def _fetch(url: str, target: Path, timeout: int = 120,
+           progress: "callable | None" = None) -> None:
+    """下载到文件；progress(done_bytes, total_bytes) 用于前端按钮进度。"""
+    request = urllib.request.Request(url, headers={"User-Agent": "iKeDeploy/1.0"})
     with urllib.request.urlopen(request, timeout=timeout) as response, \
             target.open("wb") as stream:
-        shutil.copyfileobj(response, stream)
+        total = int(response.headers.get("Content-Length") or 0)
+        done = 0
+        while True:
+            chunk = response.read(262144)
+            if not chunk:
+                break
+            stream.write(chunk)
+            done += len(chunk)
+            if progress:
+                progress(done, total)
 
 
 def _looks_valid(path: Path) -> bool:
@@ -107,29 +119,33 @@ def _looks_valid(path: Path) -> bool:
     return True
 
 
-@router.post("/api/v1/boot/download/{name}")
-def download_bootfile(name: str) -> dict:
-    """在线下载引导文件（iPXE 三件 + wimboot），自动尝试代理。"""
-    entry = _BOOTFILE_CATALOG.get(name)
-    if not entry or entry["kind"] != "download":
-        raise HTTPException(
-            status_code=400,
-            detail="该文件不支持在线下载" + (
-                f"（{entry['label']}），请运行 scripts/build_winpe.ps1 生成"
-                if entry and entry["kind"] == "build" else ""))
+# 引导文件后台下载任务状态（前端轮询 /boot/download-status 显示按钮进度）
+_dl_lock = threading.Lock()
+_dl_state = {"name": None, "state": "idle", "percent": None,
+             "downloaded": 0, "detail": "", "error": ""}
 
-    target_dir = (TFTP_DIR if entry["scope"] == "tftp" else BOOT_DIR)
-    target_dir.mkdir(parents=True, exist_ok=True)
+
+def _download_job(name: str, entry: dict, target_dir: Path) -> None:
+    """后台下载线程：多源多代理尝试，进度写入 _dl_state。"""
     target = target_dir / name
     tmp_dir = Path(tempfile.mkdtemp(prefix="ikedeploy-dl-"))
     tried = []
+
+    def report(done: int, total: int) -> None:
+        with _dl_lock:
+            _dl_state["percent"] = int(done / total * 100) if total else None
+            _dl_state["downloaded"] = done
+
     try:
         for base_url in entry["urls"]:
             for url in _candidate_urls(base_url):
                 try:
                     archive = tmp_dir / ("archive-" + url.split("/")[-1].split("?")[0])
                     log.warning("下载引导文件 %s ← %s", name, url)
-                    _fetch(url, archive)
+                    with _dl_lock:
+                        _dl_state["detail"] = url
+                        _dl_state["percent"] = None
+                    _fetch(url, archive, progress=report)
                     if not _looks_valid(archive):
                         raise ValueError("下载内容无效（可能是错误页）")
                     if entry["extract"]:
@@ -144,19 +160,57 @@ def download_bootfile(name: str) -> dict:
                         shutil.copyfile(archive, target)
                     if not _looks_valid(target):
                         raise ValueError("提取结果无效")
+                    size = target.stat().st_size
                     db.audit("admin", "bootfile_download", target=name,
-                             detail={"url": url, "size": target.stat().st_size})
-                    return {"ok": True, "name": name, "size": target.stat().st_size,
-                            "url": url}
+                             detail={"url": url, "size": size})
+                    with _dl_lock:
+                        _dl_state.update({"state": "done", "percent": 100,
+                                          "detail": f"{url}（{size // 1024} KB）"})
+                    return
                 except Exception as exc:
                     tried.append(f"{url}: {exc}")
                     log.warning("下载失败 %s ← %s → %s", name, url, exc)
-        raise HTTPException(
-            status_code=502,
-            detail="所有下载源均失败。请检查网络后重试，或手动下载后放到 " +
-                   str(target_dir) + "；尝试记录：" + "；".join(tried[:3]))
+        with _dl_lock:
+            _dl_state.update({
+                "state": "error",
+                "error": "所有下载源均失败，请检查网络后重试，或手动下载后放到 " +
+                         str(target_dir) + "；尝试记录：" + "；".join(tried[:3])})
+    except Exception as exc:  # 线程兜底，避免状态卡在下载中
+        with _dl_lock:
+            _dl_state.update({"state": "error", "error": str(exc)})
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+@router.post("/api/v1/boot/download/{name}")
+def download_bootfile(name: str) -> dict:
+    """在线下载引导文件（iPXE 三件 + wimboot），后台任务，进度轮询 download-status。"""
+    entry = _BOOTFILE_CATALOG.get(name)
+    if not entry or entry["kind"] != "download":
+        raise HTTPException(
+            status_code=400,
+            detail="该文件不支持在线下载" + (
+                f"（{entry['label']}），请运行 scripts/build_winpe.ps1 生成"
+                if entry and entry["kind"] == "build" else ""))
+    target_dir = (TFTP_DIR if entry["scope"] == "tftp" else BOOT_DIR)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    with _dl_lock:
+        if _dl_state["state"] == "downloading":
+            raise HTTPException(
+                status_code=409,
+                detail=f"已有下载任务进行中（{_dl_state['name']}），请等待完成后再试")
+        _dl_state.update({"name": name, "state": "downloading", "percent": None,
+                          "downloaded": 0, "detail": "", "error": ""})
+    threading.Thread(target=_download_job, args=(name, entry, target_dir),
+                     daemon=True, name="bootfile-download").start()
+    return {"ok": True, "started": True, "name": name}
+
+
+@router.get("/api/v1/boot/download-status")
+def download_status() -> dict:
+    """当前下载任务进度（前端 1 秒轮询，按钮显示 下载中 xx%）。"""
+    with _dl_lock:
+        return dict(_dl_state)
 
 
 @router.get("/api/v1/boot/catalog")

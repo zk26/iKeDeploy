@@ -78,6 +78,9 @@ body {
   padding: 6px 14px; border-radius: 999px; cursor: pointer; font-size: 13px;
   transition: all .15s;
 }
+.btn:disabled { opacity: 0.55; cursor: default; }
+.btn:disabled:hover { border-color: var(--line); }
+
 .update-chip { position: relative; }
 .update-chip:hover { border-color: var(--accent); }
 .update-chip.has-update { background: var(--run); border-color: var(--run); color: #fff; }
