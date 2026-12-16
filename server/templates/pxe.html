@@ -1,41 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="panel">
-  <div class="panel-head">网络服务控制</div>
-  <div class="panel-body">
-    <div class="kv"><span>服务端地址</span><b id="pxe-server">-</b></div>
-    <div class="kv"><span>ProxyDHCP（UDP <span id="dhcp-port">67</span>）</span>
-      <button id="btn-pxe" class="btn" onclick="togglePxe()">开启 PXE 服务</button>
-    </div>
-    <div class="kv"><span>TFTP（UDP <span id="tftp-port">69</span>）</span>
-      <span id="tftp-state" class="badge">未启动</span>
-    </div>
-    <div class="kv"><span>DRY-RUN 安全模式</span>
-      <button id="btn-dryrun" class="btn" onclick="toggleDryRun()">-</button>
-    </div>
-    <div class="kv" style="align-items:flex-start"><span>应答范围</span>
-      <span style="display:flex; flex-direction:column; gap:6px; width:420px">
-        <div id="pxe-range-rows"></div>
-        <span style="display:flex; gap:8px">
-          <button class="btn btn-plain" onclick="addRangeRow()">添加范围</button>
-          <button class="btn" onclick="saveRanges()">保存</button>
-        </span>
-      </span>
-    </div>
-    <p class="placeholder-tip" style="margin-top:10px">
-      应答范围：设置后 ProxyDHCP / TFTP 只应答范围内（如指定网点）的装机请求，
-      <b>范围内的机器发起 PXE 启动会自动登记进设备管理</b>，无需手动录入 MAC；
-      范围外直接拒绝并记入日志。默认预填服务器所在网段，可添加多个范围；
-      全部清空保存表示应答所有网段。保存后立即生效，无需重启服务。
-    </p>
-    <p class="placeholder-tip" style="margin-top:4px">
-      ProxyDHCP 只提供 PXE 引导信息，不分配 IP 地址。DRY-RUN 开启时仅记录日志不发送应答；
-      关闭前请先在隔离网络验证与现有 DHCP 的兼容性。
-    </p>
-  </div>
-</div>
-
-<div class="panel">
   <div class="panel-head">架构映射（Option 93 → 引导文件）</div>
   <div class="panel-body">
     <table class="data-table">
@@ -70,6 +35,10 @@
 <div class="panel">
   <div class="panel-head">PXE 请求实时日志 <span class="badge">每 3 秒自动刷新</span></div>
   <div class="panel-body">
+    <p class="placeholder-tip" style="margin-bottom:8px">
+      PXE 启停 / DRY-RUN / 应答范围设置已移至「系统概览」的网络服务控制面板；
+      应答范围内的机器 PXE 启动会自动登记进设备管理。
+    </p>
     <div id="pxe-events" class="event-list"><p class="placeholder-tip">暂无事件</p></div>
   </div>
 </div>

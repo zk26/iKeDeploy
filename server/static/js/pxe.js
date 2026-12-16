@@ -1,31 +1,21 @@
-/* PXE 管理页：状态轮询与开关控制 */
+/* PXE 管理页：引导文件清单、WinPE 一键部署与实时日志。
+   PXE 启停 / DRY-RUN / 应答范围控制已移至系统概览页（net-control.js）。 */
 (function () {
   'use strict';
-  let enabled = false;
-  let dryRun = true;
 
-  function render(s) {
-    enabled = s.enabled;
-    dryRun = s.dry_run;
-    document.getElementById('pxe-server').textContent = s.server_ip + ' : ' + s.port;
-    document.getElementById('dhcp-port').textContent = s.proxydhcp_port;
-    document.getElementById('tftp-port').textContent = s.tftp_port;
-    document.getElementById('btn-pxe').textContent = enabled ? '停止 PXE 服务' : '开启 PXE 服务';
-    document.getElementById('btn-pxe').classList.toggle('danger', enabled);
-    document.getElementById('tftp-state').textContent = s.tftp_running ? '运行中' : '未启动';
-    document.getElementById('tftp-state').className = 'badge' + (s.tftp_running ? ' ok' : '');
-    const dryBtn = document.getElementById('btn-dryrun');
-    dryBtn.textContent = dryRun ? 'DRY-RUN 已开启（点击关闭）' : 'DRY-RUN 已关闭（点击开启）';
-    dryBtn.classList.toggle('danger', !dryRun);
+  function escDetail(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
 
-    // 应答范围：用户编辑过（rangesDirty）则不覆盖输入内容
-    renderRangeRows(s.answer_ranges, s.suggested_range);
-
+  function renderEvents(s) {
     const list = document.getElementById('pxe-events');
-    if (!s.events.length) {
+    if (!list) return;
+    const events = s.events || [];
+    if (!events.length) {
       list.innerHTML = '<p class="placeholder-tip">暂无事件</p>';
     } else {
-      list.innerHTML = s.events.slice().reverse().map(e =>
+      list.innerHTML = events.slice().reverse().map(e =>
         '<div class="event-row"><span class="mono small">' + e.time.replace('T', ' ') +
         '</span> <b>' + e.event + '</b> ' + (e.mac || '') +
         ' <span class="event-detail">' + (e.detail || '') + '</span></div>').join('');
@@ -35,84 +25,9 @@
   async function refresh() {
     try {
       const r = await fetch('/api/v1/pxe/status');
-      if (r.ok) render(await r.json());
+      if (r.ok) renderEvents(await r.json());
     } catch (e) { /* 网络抖动时保留旧状态 */ }
   }
-
-  window.togglePxe = async function () {
-    const r = await fetch('/api/v1/pxe/toggle', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled: !enabled })
-    });
-    if (r.ok) render(await r.json());
-    else alert('操作失败：' + (await r.json()).detail);
-  };
-
-  window.toggleDryRun = async function () {
-    if (dryRun === false && !confirm('重新开启 DRY-RUN 后 PXE 将只记录日志不应答，确认？')) return;
-    if (dryRun === true && !confirm('关闭 DRY-RUN 后 ProxyDHCP 将正式应答 PXE 请求！\n请确认已在隔离网络验证 DHCP 兼容性。')) return;
-    const r = await fetch('/api/v1/pxe/dry-run', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dry_run: !dryRun })
-    });
-    if (r.ok) render(await r.json());
-  };
-
-  /* ---------------- 应答范围（起始~结束 IP，多段） ---------------- */
-
-  let rangesDirty = false;
-
-  function rangeRowHtml(start, end) {
-    return '<div style="display:flex; gap:6px; margin-bottom:4px" class="pxe-range-row">' +
-      '<input class="input input-sm range-start" style="flex:1" placeholder="起始 IP，如 192.168.110.1" value="' + (start || '') + '">' +
-      '<span style="align-self:center;color:#94a3b8">~</span>' +
-      '<input class="input input-sm range-end" style="flex:1" placeholder="结束 IP，如 192.168.110.254" value="' + (end || '') + '">' +
-      '<button class="btn btn-plain danger-text" onclick="removeRangeRow(this)">✕</button>' +
-      '</div>';
-  }
-
-  function renderRangeRows(ranges, suggested) {
-    if (rangesDirty) return; // 用户正在编辑，轮询不打扰
-    const wrap = document.getElementById('pxe-range-rows');
-    if (!wrap) return;
-    const list = (ranges && ranges.length) ? ranges : (suggested ? [suggested] : []);
-    wrap.innerHTML = list.length
-      ? list.map(r => rangeRowHtml(r.start, r.end)).join('')
-      : rangeRowHtml('', '');
-  }
-
-  window.addRangeRow = function () {
-    rangesDirty = true;
-    const wrap = document.getElementById('pxe-range-rows');
-    if (wrap) wrap.insertAdjacentHTML('beforeend', rangeRowHtml('', ''));
-  };
-
-  window.removeRangeRow = function (btn) {
-    const row = btn.closest('.pxe-range-row');
-    const wrap = document.getElementById('pxe-range-rows');
-    if (row) row.remove();
-    if (wrap && !wrap.querySelector('.pxe-range-row')) wrap.innerHTML = rangeRowHtml('', '');
-  };
-
-  window.saveRanges = async function () {
-    const rows = Array.from(document.querySelectorAll('#pxe-range-rows .pxe-range-row'));
-    const ranges = rows.map(row => ({
-      start: row.querySelector('.range-start').value.trim(),
-      end: row.querySelector('.range-end').value.trim(),
-    })).filter(r => r.start || r.end);
-    const r = await fetch('/api/v1/pxe/ranges', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ranges })
-    });
-    if (r.ok) {
-      rangesDirty = false;
-      render(await r.json());
-      alert(ranges.length ? '应答范围已保存并即时生效，范围内的机器 PXE 启动后会自动登记进设备管理'
-        : '已清空应答范围（应答所有网段）');
-    } else {
-      alert('保存失败：' + (await r.json()).detail);
-    }
-  };
 
   async function refreshBootFiles() {
     try {
@@ -195,11 +110,6 @@
     }
     bar.innerHTML = '<span class="badge run">进行中</span> ' +
       '<span class="small">' + escDetail(s.message || s.stage) + '</span>';
-  }
-
-  function escDetail(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g,
-      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
   refresh();

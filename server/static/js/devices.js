@@ -107,6 +107,32 @@
     loadMachines();
   };
 
+  /* ---------------- 批量采集 / 批量删除 ---------------- */
+
+  function selectedMachineIds() {
+    return Array.from(document.querySelectorAll('.machine-check:checked')).map(cb => cb.dataset.id);
+  }
+
+  window.batchRefresh = async function () {
+    const ids = selectedMachineIds();
+    if (!ids.length) { alert('请先勾选要采集的设备'); return; }
+    for (const id of ids) {
+      await fetch('/api/v1/machines/' + encodeURIComponent(id) + '/refresh', { method: 'POST' });
+    }
+    alert('已对 ' + ids.length + ' 台设备下发采集任务，Agent 下个轮询周期执行');
+    loadMachines();
+  };
+
+  window.batchDelete = async function () {
+    const ids = selectedMachineIds();
+    if (!ids.length) { alert('请先勾选要删除的设备'); return; }
+    if (!confirm('删除选中的 ' + ids.length + ' 台设备记录及其令牌？Agent 重新注册后会重建。')) return;
+    for (const id of ids) {
+      await fetch('/api/v1/machines/' + encodeURIComponent(id), { method: 'DELETE' });
+    }
+    loadMachines();
+  };
+
   /* ---------------- 详情 / 固定IP / 采集 / 删除 / 驱动修复（沿用台账能力） ---------------- */
 
   window.repairDrivers = async function (id) {
