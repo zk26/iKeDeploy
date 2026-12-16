@@ -1,0 +1,15 @@
+{
+  "version": "0.1.1",
+  "tag_name": "v0.1.1",
+  "notes": "iKeDeploy v0.1.1 发布",
+  "assets": [
+    {
+      "name": "iKedeploy-0.1.1-setup.exe",
+      "urls": [
+        "https://github.com/zk26/iKeDeploy/releases/download/v0.1.1/iKedeploy-0.1.1-setup.exe",
+        "https://gitee.com/ikee002/iKeDeploy/releases/download/v0.1.1/iKedeploy-0.1.1-setup.exe"
+      ],
+      "sha256": "d1576b7f4214fcd0a949b8d4d6a56fd3d801e906088243aa670a7434d6ebbbd2"
+    }
+  ]
+}
