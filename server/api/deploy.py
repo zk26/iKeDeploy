@@ -98,6 +98,28 @@ def deploy_task(mac: str = "") -> dict:
     return task
 
 
+@router.get("/active")
+def deploy_active() -> dict:
+    """是否有装机任务进行中（Electron 关闭软件前的二次确认依据）。
+
+    进行中 = 存在 running 批次且还有未完成的目标机器，或 WinPE 引导文件
+    正在自动部署（下载/安装/构建阶段）。
+    """
+    rows = db.query(
+        """SELECT j.id FROM jobs j WHERE j.status = 'running' AND EXISTS (
+               SELECT 1 FROM job_machines jm WHERE jm.job_id = j.id
+               AND jm.status IN ('pending', 'dispatched', 'deploying'))""")
+    from server.deploy import winpe_auto
+    building = winpe_auto.status().get("stage") in ("download", "install", "build")
+    detail = ""
+    if rows:
+        detail = f"{len(rows)} 个装机批次进行中，关闭软件会中断 PXE 服务导致部署失败"
+    elif building:
+        detail = "WinPE 引导文件正在部署，关闭软件会导致构建中断"
+    return {"active": bool(rows) or building, "running_jobs": len(rows),
+            "winpe_building": building, "detail": detail}
+
+
 @router.post("/check-disk")
 def check_disk(body: DiskCheckRequest) -> dict:
     """磁盘授权校验：通过才允许 WinPE 继续分区与擦除。"""

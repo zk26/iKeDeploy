@@ -278,6 +278,47 @@ ipcMain.handle('ikedeploy:open-path', async (_event, target) => {
 
 let mainWindow = null;
 
+/* 装机任务进行中时关闭软件需二次确认（服务端 /deploy/active 判定） */
+let closeConfirmed = false;
+
+function fetchActiveTasks(timeoutMs) {
+  return new Promise(resolve => {
+    const request = http.get(BASE_URL + '/api/v1/deploy/active', { timeout: timeoutMs || 2000 }, response => {
+      let data = '';
+      response.on('data', chunk => { data += chunk; });
+      response.on('end', () => {
+        try { resolve(JSON.parse(data)); } catch (e) { resolve(null); }
+      });
+    });
+    request.on('error', () => resolve(null));
+    request.on('timeout', () => { request.destroy(); resolve(null); });
+  });
+}
+
+async function confirmClose() {
+  const state = await fetchActiveTasks();
+  if (!state || !state.active) {
+    closeConfirmed = true;
+    app.quit();
+    return;
+  }
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    title: 'iKeDeploy',
+    message: '有任务正在进行中，确定要关闭软件吗？',
+    detail: state.detail +
+      '\n\n任务完成前请保持软件运行；如确认关闭，进行中的装机将失败。',
+    buttons: ['取消', '仍要关闭'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  if (response === 1) {
+    closeConfirmed = true;
+    app.quit();
+  }
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -298,6 +339,12 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.on('close', event => {
+    // 关闭确认必须同步拦截：先阻止默认关闭，再异步查询任务状态
+    if (quitting || closeConfirmed) return;
+    event.preventDefault();
+    confirmClose();
+  });
   mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.loadURL(BASE_URL + '/');
   // 控制台内链接一律走系统浏览器，避免窗口被跳走

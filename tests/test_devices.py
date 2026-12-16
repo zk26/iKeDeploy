@@ -131,3 +131,23 @@ def test_quick_deploy_missing_machine():
         "machine_ids": ["no-such-device"], "image_id": "dev-img3"})
     assert r.status_code == 400
     assert "设备不存在" in r.json()["detail"]
+
+
+# ---------- 关闭确认：任务进行中检测 ----------
+
+def test_deploy_active_endpoint():
+    """有进行中批次时 active=true；软件关闭确认依赖该判定。"""
+    body = client.get("/api/v1/deploy/active").json()
+    assert set(body) >= {"active", "running_jobs", "winpe_building"}
+
+    reg = client.post("/api/v1/machines/register",
+                      json={"mac": _unique_mac()}).json()
+    seed_image("dev-img5")
+    r = client.post("/api/v1/deploy/quick", json={
+        "machine_ids": [reg["machine"]["id"]], "image_id": "dev-img5"})
+    assert r.status_code == 200
+
+    body = client.get("/api/v1/deploy/active").json()
+    assert body["active"] is True
+    assert body["running_jobs"] >= 1
+    assert "装机批次进行中" in body["detail"]
