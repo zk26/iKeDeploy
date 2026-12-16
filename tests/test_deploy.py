@@ -139,6 +139,33 @@ def test_unattend_agent_hook():
     assert "Install-Agent.ps1" in xml
 
 
+def test_unattend_static_ip_injected():
+    """台账固定 IP 配置必须写入 unattend 首登命令。"""
+    config = {"ip": "192.168.110.101", "netmask": "255.255.255.0",
+              "gateway": "192.168.110.1", "dns": "223.5.5.5"}
+    xml = unattend_mod.generate_unattend(
+        hostname="PC-IP", mac="AA:BB:CC:DD:EE:09", image_index=1,
+        admin_password="TmP1234567890ab", static_ip_config=config)
+    unattend_mod.validate_unattend(xml)
+    assert "New-NetIPAddress" in xml
+    assert "192.168.110.101" in xml
+    assert "PrefixLength 24" in xml  # 掩码 → CIDR
+    assert "192.168.110.1" in xml    # 网关
+    assert "Set-DnsClientServerAddress" in xml
+    assert "223.5.5.5" in xml
+
+
+def test_unattend_no_static_ip_by_default():
+    """未配置固定 IP 时不注入任何静态地址命令（保持 DHCP）。"""
+    assert "New-NetIPAddress" not in make_unattend()
+
+
+def test_static_ip_command_bad_mask_rejected():
+    import pytest
+    with pytest.raises(ValueError):
+        unattend_mod.build_static_ip_command("192.168.110.101", "bad-mask", "", "")
+
+
 # ---------- 部署 API ----------
 
 def seed_deploy_fixtures():

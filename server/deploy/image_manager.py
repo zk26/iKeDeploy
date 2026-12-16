@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 import uuid
 from pathlib import Path
 
@@ -66,39 +67,91 @@ def parse_wim_info(dism_output: str) -> list[dict]:
     return indexes
 
 
+def _decode_console_output(data: bytes) -> str:
+    """解码 DISM 控制台输出：优先 UTF-8，失败回退 GBK（中文 Windows 的 OEM 码页）。"""
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("gbk", errors="replace")
+
+
 def get_wim_info(wim_path: Path) -> list[dict]:
     """调用 DISM 读取 WIM/ESD 索引信息（/English 保证字段可解析）。"""
     result = subprocess.run(
         ["dism.exe", "/Get-WimInfo", f"/WimFile:{wim_path}", "/English"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        timeout=120,
+        capture_output=True, timeout=120,
     )
+    # 中文 Windows 的 DISM 控制台输出为 GBK 编码，UTF-8 误读会产生乱码镜像名
+    output = _decode_console_output(result.stdout or b"")
     if result.returncode != 0:
-        raise RuntimeError(f"DISM 读取镜像失败：{result.stdout[-500:] or result.stderr[-500:]}")
-    indexes = parse_wim_info(result.stdout)
+        stderr = _decode_console_output(result.stderr or b"")
+        # DISM 错误码 740：未以管理员身份运行
+        if "740" in output or "Elevated permissions" in output:
+            raise RuntimeError("DISM 读取镜像需要管理员权限，请以管理员身份运行 iKeDeploy")
+        raise RuntimeError(f"DISM 读取镜像失败：{output[-500:] or stderr[-500:] or '未知错误'}")
+    indexes = parse_wim_info(output)
     if not indexes:
         raise RuntimeError("镜像中未找到任何索引，文件可能已损坏")
     return indexes
 
 
-def mount_iso(iso_path: Path) -> tuple[str, str]:
-    """挂载 ISO，返回 (install.wim/esd 路径, 挂载盘符)。需要管理员权限。"""
+def mount_iso(iso_path: Path, retries: int = 3) -> tuple[str, str]:
+    """挂载 ISO，返回 (install.wim/esd 路径, 挂载盘符)。
+
+    注意：Mount-DiskImage 在输出重定向（subprocess）环境下偶尔会在挂载完成
+    之前返回 Attached=False 的对象（竞态），因此挂载后轮询确认挂载状态，
+    失败时自动重试。
+    """
+    last_error: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            return _mount_iso_once(iso_path)
+        except RuntimeError as exc:
+            last_error = exc
+            log.warning("ISO 挂载第 %s 次尝试失败：%s", attempt, exc)
+            dismount_iso(iso_path)
+            time.sleep(1)
+    raise RuntimeError(f"ISO 挂载失败（已重试 {retries} 次）：{last_error}")
+
+
+def _mount_iso_once(iso_path: Path) -> tuple[str, str]:
+    """单次挂载尝试，内部轮询确认挂载完成后再定位 install.wim/esd。"""
+    # $ErrorActionPreference=Stop 让挂载错误立即抛出；
+    # UTF-8 输出编码避免中文路径在重定向输出中变成乱码；
+    # 挂载后用 Get-DiskImage 轮询确认 Attached，规避 Mount-DiskImage 竞态；
+    # Get-ChildItem 按文件名过滤（-Include 无通配符时不会生效，不能用它）。
     command = (
+        "$ErrorActionPreference = 'Stop'; "
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
         f"$img = Mount-DiskImage -ImagePath '{iso_path}' -PassThru; "
-        "$vol = $img | Get-Volume; "
+        "$vol = $null; "
+        "for ($i = 0; $i -lt 60; $i++) { "
+        f"  $img = Get-DiskImage -ImagePath '{iso_path}'; "
+        "  if ($img.Attached) { "
+        "    try { $vol = $img | Get-Volume } catch { $vol = $null } "
+        "    if ($vol -and $vol.DriveLetter) { break } "
+        "  } "
+        "  Start-Sleep -Milliseconds 500 "
+        "} "
+        "if (-not ($vol -and $vol.DriveLetter)) { "
+        f"  Dismount-DiskImage -ImagePath '{iso_path}' -ErrorAction SilentlyContinue; "
+        "  throw 'ISO 挂载超时或未分配盘符' }; "
         "$root = $vol.DriveLetter + ':'; "
-        "$wim = Get-ChildItem \"$root\\sources\" -Include install.wim,install.esd "
-        "  -ErrorAction SilentlyContinue | Select-Object -First 1; "
-        "if (-not $wim) { Dismount-DiskImage -ImagePath '" + str(iso_path) + "'; "
+        "$wim = Get-ChildItem \"$root\\sources\" -File -ErrorAction SilentlyContinue | "
+        "  Where-Object { $_.Name -ieq 'install.wim' -or $_.Name -ieq 'install.esd' } | "
+        "  Select-Object -First 1; "
+        "if (-not $wim) { "
+        f"  Dismount-DiskImage -ImagePath '{iso_path}' -ErrorAction SilentlyContinue; "
         "  throw 'ISO 中未找到 sources/install.wim 或 install.esd' }; "
         "Write-Output ($wim.FullName + '|' + $vol.DriveLetter)"
     )
     result = subprocess.run(
         ["powershell", "-NoProfile", "-Command", command],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
     )
     if result.returncode != 0:
-        raise RuntimeError(f"ISO 挂载失败（需要管理员权限）：{result.stdout[-300:]}")
+        detail = (result.stderr or "").strip() or (result.stdout or "").strip()
+        raise RuntimeError(f"{detail[-500:] or '未知错误'}")
     wim_path, drive = result.stdout.strip().rsplit("|", 1)
     return wim_path, drive
 

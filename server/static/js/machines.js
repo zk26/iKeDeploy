@@ -28,7 +28,7 @@
     const machines = (await r.json()).machines;
     const tbody = document.getElementById('machine-rows');
     if (!machines.length) {
-      tbody.innerHTML = '<tr><td colspan="10" class="placeholder-tip">暂无设备，等待 Agent 注册</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="11" class="placeholder-tip">暂无设备，等待 Agent 注册</td></tr>';
       return;
     }
     tbody.innerHTML = machines.map(m =>
@@ -39,10 +39,13 @@
       '<td class="small">' + esc(m.cpu || '-') + '</td>' +
       '<td>' + (m.memory_gb ? m.memory_gb + ' GB' : '-') + '</td>' +
       '<td>' + esc(m.os_name || '-') + '</td>' +
+      '<td class="mono">' + (m.static_ip
+        ? '<span class="badge ok">' + esc(m.static_ip) + '</span>' : '-') + '</td>' +
       '<td>' + (m.problem_count ? '<span class="badge warn">' + m.problem_count + '</span>' : '-') + '</td>' +
       '<td>' + stageBadge(m.stage) + '</td>' +
       '<td class="small">' + esc((m.last_seen || '').replace('T', ' ').slice(0, 19)) + '</td>' +
-      '<td><button class="btn btn-plain" onclick="refreshMachine(\'' + esc(m.id) + '\')">采集</button> ' +
+      '<td><button class="btn btn-plain" onclick="openEdit(\'' + esc(m.id) + '\')">固定IP</button> ' +
+      '<button class="btn btn-plain" onclick="refreshMachine(\'' + esc(m.id) + '\')">采集</button> ' +
       (m.problem_count
         ? '<button class="btn btn-plain" onclick="repairDrivers(\'' + esc(m.id) + '\')">修复驱动</button> '
         : '') +
@@ -110,6 +113,11 @@
     ).join('') || '<p class="placeholder-tip">暂无任务</p>';
     document.getElementById('machine-detail-body').innerHTML =
       '<div class="kv"><span>机器 ID (SMBIOS UUID)</span><b class="mono small">' + esc(m.id) + '</b></div>' +
+      '<div class="kv"><span>固定 IP</span><b class="mono">' +
+      (m.static_ip ? esc(m.static_ip) + ' / ' + esc(m.static_netmask || '') +
+        (m.static_gateway ? '  网关 ' + esc(m.static_gateway) : '') +
+        (m.static_dns ? '  DNS ' + esc(m.static_dns) : '')
+        : '未设置（DHCP）') + '</b></div>' +
       '<div class="kv"><span>主板</span><b>' + esc((m.board_vendor || '') + ' ' + (m.board_product || '')) + '</b></div>' +
       '<div class="kv"><span>CPU</span><b>' + esc(m.cpu || '-') + '</b></div>' +
       '<div class="kv"><span>内存</span><b>' + (m.memory_gb || '-') + ' GB</b></div>' +
@@ -132,6 +140,56 @@
   window.deleteMachine = async function (id) {
     if (!confirm('删除该设备记录及其令牌？Agent 重新注册后会重建。')) return;
     await fetch('/api/v1/machines/' + encodeURIComponent(id), { method: 'DELETE' });
+    loadMachines();
+  };
+
+  let editingMachineId = '';
+
+  window.openEdit = async function (id) {
+    const r = await fetch('/api/v1/machines/' + encodeURIComponent(id));
+    if (!r.ok) { alert('获取设备信息失败'); return; }
+    const m = await r.json();
+    editingMachineId = id;
+    document.getElementById('edit-machine-name').textContent =
+      (m.hostname || m.id.slice(0, 12)) + '（' + (m.mac || '-') + '）';
+    document.getElementById('edit-static-ip').value = m.static_ip || '';
+    document.getElementById('edit-static-netmask').value = m.static_netmask || '';
+    document.getElementById('edit-static-gateway').value = m.static_gateway || '';
+    document.getElementById('edit-static-dns').value = m.static_dns || '';
+    document.getElementById('machine-edit').style.display = 'flex';
+  };
+
+  window.closeEdit = function () {
+    document.getElementById('machine-edit').style.display = 'none';
+    editingMachineId = '';
+  };
+
+  window.saveFixedIp = async function () {
+    const payload = {
+      static_ip: document.getElementById('edit-static-ip').value.trim(),
+      static_netmask: document.getElementById('edit-static-netmask').value.trim(),
+      static_gateway: document.getElementById('edit-static-gateway').value.trim(),
+      static_dns: document.getElementById('edit-static-dns').value.trim(),
+    };
+    const r = await fetch('/api/v1/machines/' + encodeURIComponent(editingMachineId), {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const result = await r.json();
+    if (!r.ok) { alert('保存失败：' + result.detail); return; }
+    closeEdit();
+    loadMachines();
+  };
+
+  window.clearFixedIp = async function () {
+    if (!confirm('清除固定 IP 并恢复 DHCP？')) return;
+    const r = await fetch('/api/v1/machines/' + encodeURIComponent(editingMachineId), {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ static_ip: '', static_netmask: '', static_gateway: '', static_dns: '' })
+    });
+    const result = await r.json();
+    if (!r.ok) { alert('保存失败：' + result.detail); return; }
+    closeEdit();
     loadMachines();
   };
 

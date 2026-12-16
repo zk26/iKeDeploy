@@ -322,7 +322,7 @@ if (!gotLock) {
     logLine('info', '应用就绪，开始启动服务端内核');
     try {
       startServer();
-      await waitForServer(30000);
+      await waitForServer(90000);
       updater = createUpdater(net.fetch, readAppVersion(), status => setUpdateState({ status }));
     } catch (error) {
       logLine('error', '启动失败：' + String(error.message || error));

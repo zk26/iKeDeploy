@@ -182,14 +182,24 @@ def unattend(mac: str = "", hostname: str = "") -> PlainTextResponse:
 
     password = _temp_credentials.setdefault(mac, unattend_mod.generate_password())
     machine = db.query_one(
-        "SELECT hostname FROM machines WHERE mac = ?",
+        "SELECT hostname, static_ip, static_netmask, static_gateway, static_dns "
+        "FROM machines WHERE mac = ?",
         (bootmenu.normalize_mac(mac),))
+    static_ip_config = None
+    if machine and machine["static_ip"] and machine["static_netmask"]:
+        static_ip_config = {
+            "ip": machine["static_ip"],
+            "netmask": machine["static_netmask"],
+            "gateway": machine["static_gateway"] or "",
+            "dns": machine["static_dns"] or "",
+        }
     xml = unattend_mod.generate_unattend(
         hostname=hostname or (machine["hostname"] if machine else ""),
         mac=mac,
         image_index=image["image_index"] or 1,
         admin_password=password,
         firmware="uefi",
+        static_ip_config=static_ip_config,
     )
     unattend_mod.validate_unattend(xml)
     return PlainTextResponse(xml, media_type="application/xml")

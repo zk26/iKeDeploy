@@ -36,15 +36,17 @@
 </div>
 
 <div class="panel">
-  <div class="panel-head">引导文件清单（缺失可在线下载）</div>
+  <div class="panel-head">引导文件清单（缺失可在线下载或一键部署）</div>
   <div class="panel-body">
+    <div id="autodeploy-status" class="event-row" style="display:none"></div>
     <table class="data-table">
       <thead><tr><th>文件</th><th>说明</th><th>服务</th><th>状态</th><th>大小</th><th>操作</th></tr></thead>
       <tbody id="boot-files"><tr><td colspan="6" class="placeholder-tip">加载中…</td></tr></tbody>
     </table>
     <p class="placeholder-tip" style="margin-top:8px">
       iPXE 引导文件与 wimboot 可点击"下载"在线获取（GitHub 直连 / 国内加速自动切换）；
-      bootmgr / BCD / boot.wim 属 Windows ADK 产物，请运行 scripts\build_winpe.ps1 构建；
+      bootmgr / BCD / boot.wim 受微软授权限制需本机构建，点击"一键部署"自动完成
+      （下载安装 ADK → 自动运行 build_winpe.ps1，需保持管理员权限）；
       bootstrap.ipxe 由服务端内置生成，无需准备。
     </p>
   </div>

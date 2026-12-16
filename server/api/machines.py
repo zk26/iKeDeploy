@@ -1,10 +1,11 @@
 """机器台账 API（规格书 §12.2）。"""
 
+import ipaddress
 import json
 import logging
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from server.db import db, utcnow
 
@@ -60,6 +61,68 @@ def delete_machine(machine_id: str) -> dict:
 
 class RefreshRequest(BaseModel):
     stage: str = "refresh_pending"
+
+
+def _validate_ip(field: str, value: str, allow_none: bool = False) -> str:
+    """校验 IPv4 地址字段，空值表示清除该配置。"""
+    if not value or not value.strip():
+        if allow_none:
+            return ""
+        return value
+    try:
+        address = ipaddress.ip_address(value.strip())
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{field} 不是合法的 IP 地址: {value}")
+    if address.version != 4:
+        raise HTTPException(status_code=400, detail=f"{field} 仅支持 IPv4 地址")
+    return str(address)
+
+
+def _mask_to_prefix(netmask: str) -> int:
+    """子网掩码 → 前缀长度（如 255.255.255.0 → 24）。"""
+    try:
+        return ipaddress.ip_network(f"0.0.0.0/{netmask}", strict=False).prefixlen
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"子网掩码不合法: {netmask}")
+
+
+class MachineEditRequest(BaseModel):
+    """固定 IP 编辑：留空字段表示清除（恢复 DHCP）。"""
+    static_ip: str = Field(default="")
+    static_netmask: str = Field(default="")
+    static_gateway: str = Field(default="")
+    static_dns: str = Field(default="")
+
+
+@router.put("/machines/{machine_id}")
+def edit_machine(machine_id: str, body: MachineEditRequest) -> dict:
+    """编辑机器固定 IP 配置（部署时 unattend 首登下发）。"""
+    machine = db.query_one("SELECT id FROM machines WHERE id = ?", (machine_id,))
+    if not machine:
+        raise HTTPException(status_code=404, detail="设备不存在")
+
+    static_ip = _validate_ip("固定 IP", body.static_ip, allow_none=True)
+    static_netmask = ""
+    static_gateway = ""
+    static_dns = ""
+    if static_ip:
+        # 填了固定 IP 后掩码必填，网关/DNS 可选
+        static_netmask = _validate_ip("子网掩码", body.static_netmask)
+        if not static_netmask:
+            raise HTTPException(status_code=400, detail="设置了固定 IP 时子网掩码必填")
+        _mask_to_prefix(static_netmask)
+        static_gateway = _validate_ip("默认网关", body.static_gateway, allow_none=True)
+        static_dns = _validate_ip("DNS", body.static_dns, allow_none=True)
+
+    db.execute(
+        """UPDATE machines SET static_ip = ?, static_netmask = ?,
+               static_gateway = ?, static_dns = ?, updated_at = ? WHERE id = ?""",
+        (static_ip or None, static_netmask or None, static_gateway or None,
+         static_dns or None, utcnow(), machine_id))
+    db.audit("admin", "machine_edit", target=machine_id,
+             detail={"static_ip": static_ip or None})
+    updated = db.query_one("SELECT * FROM machines WHERE id = ?", (machine_id,))
+    return updated
 
 
 @router.post("/machines/{machine_id}/refresh")

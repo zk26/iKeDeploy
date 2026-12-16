@@ -15,7 +15,6 @@ ikedeploy-server.spec
 
 # Node
 node_modules/
-updates/
 
 # 其他
 .DS_Store

@@ -45,6 +45,12 @@ CREATE TABLE IF NOT EXISTS machines (
     stage TEXT DEFAULT 'unknown',
     agent_version TEXT,
 
+    -- 固定 IP（台账编辑设置，部署 unattend 首登时下发）
+    static_ip TEXT,
+    static_netmask TEXT,
+    static_gateway TEXT,
+    static_dns TEXT,
+
     last_seen TEXT,
     created_at TEXT,
     updated_at TEXT
@@ -227,6 +233,10 @@ class Database:
             "driver_packs": [("inf_count", "INTEGER DEFAULT 0"),
                              ("hwid_count", "INTEGER DEFAULT 0")],
             "audit_logs": [("category", "TEXT")],
+            "machines": [("static_ip", "TEXT"),
+                         ("static_netmask", "TEXT"),
+                         ("static_gateway", "TEXT"),
+                         ("static_dns", "TEXT")],
         }
         with self._write_lock:
             conn = self._connection()

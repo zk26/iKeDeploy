@@ -47,6 +47,41 @@ jobs:
           "$hash  $($exe.Name)" | Out-File "$($exe.FullName).sha256" -Encoding ascii
           Write-Host "SHA256: $hash"
 
+      # 自动更新元数据：客户端第一优先源（Gitee/jsDelivr 镜像）读取 main 分支
+      # updates/latest.json；GitHub 源走 releases API 不依赖此文件。
+      # Gitee 由用户手动同步仓库后自动获得同路径文件。
+      - name: 生成 updates/latest.json 并提交 main
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag.TrimStart("v")
+          $exe = Get-ChildItem dist_electron -Filter "iKedeploy-*-setup.exe" | Select-Object -First 1
+          if (-not $exe) { throw "未找到安装包" }
+          $sha = ((Get-Content "$($exe.FullName).sha256" -Raw).Split(" "))[0]
+          $latest = [ordered]@{
+            version = $version
+            tag_name = $tag
+            notes = "iKeDeploy v$version 发布"
+            assets = @(
+              [ordered]@{
+                name = $exe.Name
+                urls = @(
+                  "https://github.com/zk26/iKeDeploy/releases/download/$tag/$($exe.Name)",
+                  "https://gitee.com/ikee002/iKeDeploy/releases/download/$tag/$($exe.Name)"
+                )
+                sha256 = $sha
+              }
+            )
+          }
+          New-Item -ItemType Directory -Path updates -Force | Out-Null
+          $latest | ConvertTo-Json -Depth 5 | Out-File updates/latest.json -Encoding utf8
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates/latest.json
+          git commit -m "chore: 发布元数据 latest.json for $tag [skip ci]"
+          git push origin HEAD:main
+
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:

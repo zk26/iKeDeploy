@@ -150,6 +150,35 @@ def test_machine_delete_revokes_token():
                        json={"stage": "online"}, headers=headers).status_code == 401
 
 
+def test_machine_edit_fixed_ip():
+    """台账固定 IP：校验 / 保存 / 列表可见 / 清除恢复 DHCP。"""
+    machine_id, _ = register_agent(smbios_uuid="UUID-IP-01", inventory={})
+    # 非法 IP 拒绝
+    bad = client.put(f"/api/v1/machines/{machine_id}",
+                     json={"static_ip": "999.1.1.1", "static_netmask": "255.255.255.0"})
+    assert bad.status_code == 400
+    # 设置固定 IP 但缺掩码拒绝
+    bad = client.put(f"/api/v1/machines/{machine_id}", json={"static_ip": "192.168.110.101"})
+    assert bad.status_code == 400
+    # 正常保存
+    ok = client.put(f"/api/v1/machines/{machine_id}", json={
+        "static_ip": "192.168.110.101", "static_netmask": "255.255.255.0",
+        "static_gateway": "192.168.110.1", "static_dns": "223.5.5.5"})
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["static_ip"] == "192.168.110.101"
+    assert body["static_netmask"] == "255.255.255.0"
+    assert body["static_gateway"] == "192.168.110.1"
+    # 台账列表可见
+    listing = client.get("/api/v1/machines").json()
+    assert any(m.get("static_ip") == "192.168.110.101" for m in listing["machines"])
+    # 清除后恢复 DHCP
+    cleared = client.put(f"/api/v1/machines/{machine_id}",
+                         json={"static_ip": "", "static_netmask": ""})
+    assert cleared.status_code == 200
+    assert not cleared.json()["static_ip"]
+
+
 def test_agent_bundle_endpoint():
     response = client.get("/api/v1/agents/bundle")
     assert response.status_code == 200

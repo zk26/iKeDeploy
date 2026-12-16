@@ -14,10 +14,37 @@ param(
     [string]$Arch = "amd64",
     [string[]]$DriverPaths = @(),
     [string]$WorkDir = "C:\iKeDeploy-WinPE",
-    [string]$PayloadDir = (Join-Path $PSScriptRoot "..\payload\http\boot")
+    # 留空则自动探测服务端实际使用的 payload 目录
+    [string]$PayloadDir = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+function Resolve-PayloadBootDir {
+    # 探测顺序：环境变量（Electron 注入）→ 已安装版数据目录 → 开发模式 data 目录
+    if ($env:IKEDEPLOY_PAYLOAD_DIR) {
+        return (Join-Path $env:IKEDEPLOY_PAYLOAD_DIR "http\boot")
+    }
+    $dataCandidates = @(
+        (Join-Path $env:APPDATA "iKeDeploy\data"),
+        (Join-Path $PSScriptRoot "..\data")
+    )
+    foreach ($candidate in $dataCandidates) {
+        $dataDir = (Resolve-Path $candidate -ErrorAction SilentlyContinue).Path
+        if (-not $dataDir) { continue }
+        # data-config.json 可能覆盖 payload 目录（设置页写入）
+        $payloadDir = Join-Path $dataDir "payload"
+        $configFile = Join-Path $dataDir "data-config.json"
+        if (Test-Path $configFile) {
+            try {
+                $config = Get-Content $configFile -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($config.payload_dir) { $payloadDir = $config.payload_dir }
+            } catch { Write-Warning "解析 data-config.json 失败，使用默认 payload 目录" }
+        }
+        return (Join-Path $payloadDir "http\boot")
+    }
+    return (Join-Path $PSScriptRoot "..\data\payload\http\boot")
+}
 
 function Assert-LastExit([string]$Step) {
     if ($LASTEXITCODE -ne 0) { throw "$Step 失败，退出码 $LASTEXITCODE" }
@@ -37,6 +64,14 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
         ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw "请以管理员身份运行（挂载 WIM 需要管理员权限）"
 }
+# copype.cmd 依赖进程环境变量 WinPERoot / OSCDImgRoot / DISMRoot（部署工具环境默认注入），
+# 从普通 PowerShell 调用时必须显式设置，否则 copype 报"架构不存在"/找不到 DISM
+$env:WinPERoot = $WinPERoot
+$env:OSCDImgRoot = Join-Path $AdkRoot "Deployment Tools\$Arch\Oscdimg"
+$env:DISMRoot = Join-Path $AdkRoot "Deployment Tools\$Arch\DISM"
+$env:BCDBootRoot = Join-Path $AdkRoot "Deployment Tools\$Arch\BCDBoot"
+if (-not $PayloadDir) { $PayloadDir = Resolve-PayloadBootDir }
+Write-Host "[0/6] 引导文件输出目录：$PayloadDir"
 Write-Host "[1/6] ADK 环境检查通过：$WinPERoot"
 
 # ---------- 2. copype 生成 WinPE 工作目录 ----------
@@ -46,7 +81,7 @@ if (Test-Path $WorkDir) {
     Remove-Item $WorkDir -Recurse -Force
 }
 Write-Host "[2/6] copype $Arch → $WorkDir"
-& cmd.exe /c "`"$Copype`" $Arch `"$WorkDir`"" | Out-Host
+& $Copype $Arch $WorkDir 2>&1 | Out-Host
 Assert-LastExit "copype"
 $MountDir = Join-Path $WorkDir "mount"
 $BootWim = Join-Path $WorkDir "media\sources\boot.wim"
@@ -91,8 +126,10 @@ Copy-Item $BootWim (Join-Path $PayloadDir "boot.wim") -Force
 $mediaBoot = Join-Path $WorkDir "media\Boot"
 Copy-Item (Join-Path $mediaBoot "boot.sdi") (Join-Path $PayloadDir "boot.sdi") -Force
 Copy-Item (Join-Path $mediaBoot "BCD") (Join-Path $PayloadDir "BCD") -Force
-# bootmgr.exe 位于 media 根目录
-Copy-Item (Join-Path $WorkDir "media\bootmgr.exe") (Join-Path $PayloadDir "bootmgr.exe") -Force
+# bootmgr 位于 media 根目录（新版 copype 无 .exe 后缀，统一复制为 bootmgr.exe）
+$bootmgrSrc = Join-Path $WorkDir "media\bootmgr.exe"
+if (-not (Test-Path $bootmgrSrc)) { $bootmgrSrc = Join-Path $WorkDir "media\bootmgr" }
+Copy-Item $bootmgrSrc (Join-Path $PayloadDir "bootmgr.exe") -Force
 
 if (-not (Test-Path (Join-Path $PayloadDir "wimboot"))) {
     Write-Warning "缺少 wimboot！请从 iPXE 官方获取后放入 $PayloadDir\wimboot"

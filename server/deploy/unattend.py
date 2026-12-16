@@ -8,6 +8,7 @@
   unattend 的 DiskConfiguration 仅在 Setup 模式使用且 WillWipeDisk=false
 """
 
+import ipaddress
 import logging
 import secrets
 import string
@@ -30,13 +31,43 @@ def generate_password(length: int = 16) -> str:
     return "".join(secrets.choice(alphabet) for _ in range(length))
 
 
+def _mask_to_prefix(netmask: str) -> int:
+    """子网掩码 → CIDR 前缀长度（如 255.255.255.0 → 24）。"""
+    return ipaddress.ip_network(f"0.0.0.0/{netmask}", strict=False).prefixlen
+
+
+def build_static_ip_command(static_ip: str, static_netmask: str,
+                            static_gateway: str, static_dns: str) -> str:
+    """生成固定 IP 下发命令（PowerShell，按第一块在线网卡设置，避免依赖接口名语言）。"""
+    prefix = _mask_to_prefix(static_netmask)
+    command = (
+        "powershell -NoProfile -Command "
+        "\"$n = Get-NetAdapter | Where-Object Status -eq 'Up' | Sort-Object ifIndex "
+        f"| Select-Object -First 1; New-NetIPAddress -InterfaceIndex $n.ifIndex "
+        f"-IPAddress {static_ip} -PrefixLength {prefix} -AddressFamily IPv4"
+        + (f" -DefaultGateway {static_gateway}" if static_gateway else "")
+        + "\""
+    )
+    if static_dns:
+        command += (
+            " & powershell -NoProfile -Command "
+            "\"$n = Get-NetAdapter | Where-Object Status -eq 'Up' | Sort-Object ifIndex "
+            f"| Select-Object -First 1; Set-DnsClientServerAddress -InterfaceIndex $n.ifIndex "
+            f"-ServerAddresses {static_dns}"
+            "\""
+        )
+    return command
+
+
 def generate_unattend(hostname: str, mac: str, image_index: int,
                       admin_password: str, firmware: str = "uefi",
-                      product_key: str = "") -> str:
+                      product_key: str = "",
+                      static_ip_config: dict | None = None) -> str:
     """生成完整 autounattend.xml。
 
     apply 流程为 DISM 模式（默认）：unattend 仅需 specialize + oobeSystem；
     windowsPE 段保留.Setup 模式所需的 ImageInstall 配置（WillWipeDisk 恒为 false）。
+    static_ip_config：机器台账固定 IP 配置 {ip, netmask, gateway, dns}，None=DHCP。
     """
     computer_name = sanitize_hostname(hostname, mac)
     if len(admin_password) < 8:
@@ -112,6 +143,19 @@ def generate_unattend(hostname: str, mac: str, image_index: int,
             <ProductKey>
               <Key>{escape(product_key)}</Key>
             </ProductKey>""" if product_key else ""
+
+    # 固定 IP：台账配置后于首登时下发（Agent 部署之后执行）
+    static_ip_block = ""
+    if static_ip_config and static_ip_config.get("ip") and static_ip_config.get("netmask"):
+        ip_command = build_static_ip_command(
+            static_ip_config["ip"], static_ip_config["netmask"],
+            static_ip_config.get("gateway", ""), static_ip_config.get("dns", ""))
+        static_ip_block = f"""
+        <SynchronousCommand wcm:action="add">
+          <Order>2</Order>
+          <CommandLine>{escape(ip_command)}</CommandLine>
+          <Description>iKeDeploy 固定 IP 下发（台账配置）</Description>
+        </SynchronousCommand>"""
 
     return f"""<?xml version="1.0" encoding="utf-8"?>
 <unattend xmlns="urn:schemas-microsoft-com:unattend"
@@ -194,7 +238,7 @@ def generate_unattend(hostname: str, mac: str, image_index: int,
           <Order>1</Order>
           <CommandLine>powershell -NoProfile -ExecutionPolicy Bypass -File C:\\Windows\\Setup\\Scripts\\Install-Agent.ps1</CommandLine>
           <Description>iKeDeploy Agent 首次部署（§7.7 预置钩子）</Description>
-        </SynchronousCommand>
+        </SynchronousCommand>{static_ip_block}
       </FirstLogonCommands>
     </component>
   </settings>

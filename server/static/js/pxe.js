@@ -67,7 +67,9 @@
             ? '<button class="btn btn-plain" onclick="downloadBootfile(\'' + f.name + '\')">重新下载</button>'
             : '<button class="btn" onclick="downloadBootfile(\'' + f.name + '\')">在线下载</button>';
         } else if (f.kind === 'build') {
-          action = '<span class="placeholder-tip">运行 build_winpe.ps1</span>';
+          action = f.exists
+            ? '<span class="badge ok">ADK 构建</span>'
+            : '<button class="btn" onclick="autoDeployWinpe()">一键部署</button>';
         } else {
           action = '<span class="badge ok">内置</span>';
         }
@@ -100,8 +102,50 @@
     }
   };
 
+  let autoDeployTimer = null;
+
+  window.autoDeployWinpe = async function () {
+    if (!confirm('将自动完成：下载安装 Windows ADK（约 1GB，10-20 分钟）→ 构建 WinPE 引导文件。\n' +
+      '期间请勿关闭本页面，确认开始？')) return;
+    const r = await fetch('/api/v1/boot/winpe/auto-deploy', { method: 'POST' });
+    if (!r.ok) { alert('启动失败：' + (await r.json()).detail); return; }
+    pollAutoDeploy();
+    if (!autoDeployTimer) autoDeployTimer = setInterval(pollAutoDeploy, 3000);
+  };
+
+  async function pollAutoDeploy() {
+    const r = await fetch('/api/v1/boot/winpe/auto-status');
+    if (!r.ok) return;
+    const s = await r.json();
+    const bar = document.getElementById('autodeploy-status');
+    if (!bar) return;
+    if (s.stage === 'idle') { bar.style.display = 'none'; return; }
+    bar.style.display = 'block';
+    if (s.stage === 'error') {
+      bar.innerHTML = '<span class="danger-text">一键部署失败：' + escDetail(s.error) + '</span>';
+      clearInterval(autoDeployTimer); autoDeployTimer = null;
+      refreshBootFiles();
+      return;
+    }
+    if (s.stage === 'done') {
+      bar.innerHTML = '<span class="badge ok">WinPE 引导文件部署完成</span> ' +
+        '<span class="small">' + escDetail(s.message) + '</span>';
+      clearInterval(autoDeployTimer); autoDeployTimer = null;
+      refreshBootFiles();
+      return;
+    }
+    bar.innerHTML = '<span class="badge run">进行中</span> ' +
+      '<span class="small">' + escDetail(s.message || s.stage) + '</span>';
+  }
+
+  function escDetail(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
   refresh();
   refreshBootFiles();
+  pollAutoDeploy();
   setInterval(refresh, 3000);
   setInterval(refreshBootFiles, 15000);
 })();

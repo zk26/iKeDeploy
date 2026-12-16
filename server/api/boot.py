@@ -179,6 +179,23 @@ def boot_catalog() -> dict:
     return {"files": items}
 
 
+@router.get("/api/v1/boot/winpe/auto-status")
+def winpe_auto_status() -> dict:
+    """一键部署 WinPE 引导文件的当前进度（前端轮询）。"""
+    from server.deploy import winpe_auto
+    return winpe_auto.status()
+
+
+@router.post("/api/v1/boot/winpe/auto-deploy")
+def winpe_auto_deploy() -> dict:
+    """一键部署：ADK 检测/静默安装 + 自动构建 boot.wim 等引导文件。"""
+    from server.deploy import winpe_auto
+    try:
+        return winpe_auto.start()
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 _RANGE_RE = re.compile(r"bytes=(\d+)-(\d*)")
 
 

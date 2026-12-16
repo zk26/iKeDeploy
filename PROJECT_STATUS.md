@@ -1,7 +1,7 @@
 # PROJECT_STATUS
 
 ## 当前版本
-v0.1.0
+v0.1.1
 
 ## 当前阶段
 Phase 10 完成（统一管理与收尾：概览/任务/日志/设置四页真实数据 + 打包联调）。全部规格书阶段已完成
@@ -84,6 +84,27 @@ Phase 10 完成（统一管理与收尾：概览/任务/日志/设置四页真�
 - uvicorn 启动必须传 app 对象而非模块字符串，否则 PyInstaller 打包后无法导入 server.main（勿改回）
 - PowerShell 脚本必须带 UTF-8 BOM（PS 5 按 GBK 误读无 BOM 文件导致中文解析失败）
 - unattend.xml 的 Windows 凭据为每机临时密码，Agent 已实现首登后禁用 deploy 账户（PxeAgent.ps1 FirstRegistration 分支）
+- ISO 导入链修复（2026-12-15）：①Mount-DiskImage 在 subprocess 重定向输出下存在竞态，偶发返回 Attached=False，
+  已改为挂载后轮询 Get-DiskImage 确认 + 3 次自动重试；②Get-ChildItem -Include 无通配符时永远不生效，
+  已改为按文件名过滤（精简版 ISO 多为 install.esd，此前即使挂载成功也必报"未找到 install.wim"）；
+  ③DISM /Get-WimInfo 需要管理员权限（Error 740，Get-WindowsImage/wimgapi 均无法替代），打包应用已设置
+  requestedExecutionLevel=requireAdministrator，启动时弹 UAC；错误信息已改为明确中文提示
+- WinPE 引导文件一键部署（2026-12-15）：PXE 页新增"一键部署"按钮（server/deploy/winpe_auto.py），
+  自动下载 ADK（微软 fwlink 直链）→ 静默安装 → 自动运行 build_winpe.ps1；打包已附 scripts/ 与 winpe/ 资源
+- build_winpe.ps1 修复：①copype.cmd 依赖进程环境变量 WinPERoot/OSCDImgRoot/DISMRoot/BCDBootRoot，
+  普通 PowerShell 调用必须显式设置（勿删，否则报"架构不存在"/找不到 DISM）；②新版 copype 产物为
+  media\bootmgr（无 .exe 后缀），脚本已做回退兼容并统一复制为 bootmgr.exe
+- 机器台账固定 IP（2026-12-15）：machines 表新增 static_ip/static_netmask/static_gateway/static_dns 列
+  （幂等迁移）；PUT /machines/{id} 编辑接口带 IP 校验；unattend 首登命令按第一块在线网卡下发静态 IP；
+  台账页新增"固定IP"编辑弹窗与列表列
+- 新用户部署失败修复（2026-12-16）：①防火墙零配置是"点了一键部署仍部署不了"的根因——ProxyDHCP(udp/67)、
+  TFTP(udp/69)、HTTP(tcp/8080) 均由 ikedeploy-server.exe 监听但无任何入站放行规则，学生机请求被
+  Windows 防火墙静默拦截；现安装器（build/installer.nsh customInstall）写程序级放行规则，
+  服务端启动（main.py ensure_firewall_rule）兜底补写，卸载时清理；②Electron 等待内核超时实测仍为 30s
+  （此前 30→90s 修复被回退丢失），已改回 waitForServer(90000)；③一键部署完成后自动补齐 iPXE 三件 +
+  wimboot 下载（单文件失败不中断，提示手动补）；④ADK 安装退出码 3010/1641（成功需重启）不再误判为失败。
+  ADK fwlink 直链、iPXE v2.0.0 ipxeboot.tar.gz（含 undionly.kpxe/ipxe.efi/i386/ipxe.efi 路径）、
+  wimboot v2.9.0 下载源均已逐一验证有效
 - 真机部署链（PXE→WinPE→DISM→BCDBoot→OOBE→Agent）未实测，需要 ADK、iPXE、wimboot、官方 ISO 与学生机
 - 测试统一使用 tests/conftest.py 设定的临时数据目录，勿在测试文件内再设置 IKEDEPLOY_DATA_DIR
 - 图标待用户提供 logo 后替换（当前为 Electron 默认图标 + 内置字符占位 logo）
@@ -95,7 +116,8 @@ Phase 10 完成（统一管理与收尾：概览/任务/日志/设置四页真�
 - server/static/img/logo.png（侧边栏 40×40 显示）、favicon.png（页面标签）、assets/icon.png（开发模式窗口图标）
 
 ## 最近测试
-pytest tests：120 passed（引导 catalog/下载端点校验 2 项 + 目录覆盖 API 1 项 + Phase 10 管理 1 项新增）
+pytest tests：131 passed（winpe_auto 新增 3 项：安装成功码判定、自动下载跳过已存在文件、
+单文件下载失败容错）
 打包联调：PyInstaller onedir 构建 → ikedeploy-server.exe（约 20 秒冷启动后 health ok，
 9 个页面全 200，概览/设置/任务/审计 API 正常）
 注意：Electron 等待内核就绪的超时需覆盖 PyInstaller 冷启动时长（开发模式秒级，打包版约 20 秒）
