@@ -20,7 +20,7 @@ from pathlib import Path
 APP_NAME = "iKeDeploy"
 APP_TITLE = "iKeDeploy｜ikee装机中心"
 APP_SLOGAN = "一键部署 · 智能运维 · 高效管理"
-VERSION = "0.1.1"
+VERSION = "0.1.2"
 
 # 数据目录解析：环境变量优先 → PyInstaller 冻结模式用 exe 同级目录 → 源码模式用项目 data/
 def _resolve_data_dir() -> Path:
