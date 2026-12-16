@@ -26,13 +26,13 @@ class ProxyDhcpService:
     """UDP 67（可选 4011）上的 ProxyDHCP 应答协程服务。"""
 
     def __init__(self, server_ip: str, port: int = 67, dry_run: bool = True,
-                 bind_host: str = "0.0.0.0", allowed_subnets=None):
+                 bind_host: str = "0.0.0.0", allowed_ranges=None):
         self.server_ip = server_ip
         self.port = port
         self.dry_run = dry_run
         self.bind_host = bind_host
-        # 网段白名单（ipaddress.IPv4Network 列表）；空 = 不限制
-        self.allowed_subnets = list(allowed_subnets or [])
+        # 应答范围（(起始int, 结束int) 元组列表）；空 = 不限制
+        self.allowed_ranges = list(allowed_ranges or [])
         self._transport: Optional[asyncio.DatagramTransport] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         # 有界事件队列，供控制台 PXE 实时日志拉取
@@ -89,10 +89,10 @@ class ProxyDhcpService:
         if message_type not in (DHCP_DISCOVER, DHCP_REQUEST):
             return
 
-        # 网段白名单：来源不在白名单内的装机请求直接忽略（只记日志不应答）
-        if not ip_allowed(addr[0], self.allowed_subnets):
+        # 应答范围：来源不在范围内的装机请求直接忽略（只记日志不应答）
+        if not ip_allowed(addr[0], self.allowed_ranges):
             self.record("subnet_rejected", mac=packet.mac,
-                        detail=f"来源 {addr[0]} 不在网段白名单内，忽略装机请求")
+                        detail=f"来源 {addr[0]} 不在应答范围内，忽略装机请求")
             return
 
         arch = packet.arch
@@ -101,6 +101,13 @@ class ProxyDhcpService:
                   f"xid=0x{packet.xid:08x} from={addr[0]}")
         self.record("pxe_discover" if message_type == DHCP_DISCOVER else "pxe_request",
                     mac=packet.mac, detail=detail)
+
+        # 发现即登记：范围内的机器自动进入设备管理（幂等，DRY-RUN 也登记）
+        try:
+            from server.deploy.device_registry import ensure_machine
+            ensure_machine(packet.mac, addr[0])
+        except Exception:
+            log.exception("PXE 发现自动登记失败 mac=%s", packet.mac)
 
         if packet.is_ipxe:
             # 已在 iPXE 中运行：不再重复引导，交由 bootstrap.ipxe 链处理

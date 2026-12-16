@@ -12,6 +12,7 @@
   安装目录不可写时 Electron 回退 %APPDATA%/iKeDeploy）。
 """
 
+import ipaddress
 import os
 import sys
 from pathlib import Path
@@ -65,7 +66,7 @@ PXE_CONFIG = {
     "tftp_port": 69,
     "proxydhcp_port": 67,
     "proxy_port": 4011,
-    "allowed_subnets": [],    # 网段白名单（空 = 不限制）；启动后由 DIR_CONFIG 覆盖
+    "answer_ranges": [],      # PXE 应答范围 [{start,end}]（空 = 不限制）；启动后由 DIR_CONFIG 覆盖
 }
 
 
@@ -82,22 +83,24 @@ def set_dry_run(enabled: bool) -> None:
         pass
 
 
-def set_allowed_subnets(values) -> list:
-    """设置 PXE 网段白名单（空 = 不限制）：校验 → 同步运行中服务 → 持久化。
+def set_answer_ranges(entries) -> list:
+    """设置 PXE 应答范围（空 = 不限制）：校验 → 同步运行中服务 → 持久化。
 
-    非法网段抛 ValueError；返回归一化后的网段字符串列表。
+    条目为 {"start": ip, "end": ip}；非法范围抛 ValueError；
+    返回归一化后的范围字典列表。
     """
     import json
-    from server.pxe.subnets import parse_subnets
-    networks = parse_subnets(values)
-    normalized = [str(net) for net in networks]
-    PXE_CONFIG["allowed_subnets"] = normalized
+    from server.pxe.subnets import parse_ranges
+    ranges = parse_ranges(entries)
+    normalized = [{"start": str(ipaddress.IPv4Address(a)),
+                   "end": str(ipaddress.IPv4Address(b))} for a, b in ranges]
+    PXE_CONFIG["answer_ranges"] = normalized
     try:
         from server.pxe.service import pxe_manager
         if pxe_manager.proxydhcp:
-            pxe_manager.proxydhcp.allowed_subnets = networks
+            pxe_manager.proxydhcp.allowed_ranges = ranges
         if pxe_manager.tftp:
-            pxe_manager.tftp.allowed_subnets = networks
+            pxe_manager.tftp.allowed_ranges = ranges
     except Exception:  # 服务未启动时忽略
         pass
     # 持久化到 data-config.json，重启后仍生效
@@ -109,9 +112,10 @@ def set_allowed_subnets(values) -> list:
         except Exception:
             config = {}
     if normalized:
-        config["allowed_subnets"] = normalized
+        config["answer_ranges"] = normalized
     else:
-        config.pop("allowed_subnets", None)
+        config.pop("answer_ranges", None)
+    config.pop("allowed_subnets", None)  # 清理旧版 CIDR 白名单键
     config_file.write_text(json.dumps(config, ensure_ascii=False, indent=2),
                            encoding="utf-8")
     return normalized
@@ -164,8 +168,22 @@ def _load_dir_config() -> dict:
 
 DIR_CONFIG = _load_dir_config()
 
-# PXE 网段白名单：data-config.json 持久化覆盖（set_allowed_subnets 写入）
-PXE_CONFIG["allowed_subnets"] = list(DIR_CONFIG.get("allowed_subnets") or [])
+# PXE 应答范围：data-config.json 持久化覆盖（set_answer_ranges 写入）；
+# 旧版 CIDR 白名单（allowed_subnets）自动转换为起始~结束范围
+def _load_answer_ranges() -> list:
+    legacy = DIR_CONFIG.get("allowed_subnets") or []
+    entries = DIR_CONFIG.get("answer_ranges") or legacy
+    if not entries:
+        return []
+    from server.pxe.subnets import parse_ranges
+    try:
+        return [{"start": str(ipaddress.IPv4Address(a)),
+                 "end": str(ipaddress.IPv4Address(b))} for a, b in parse_ranges(entries)]
+    except ValueError:
+        return []
+
+
+PXE_CONFIG["answer_ranges"] = _load_answer_ranges()
 
 DATABASE_PATH = storage_path("database")
 

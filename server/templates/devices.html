@@ -1,42 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="panel">
-  <div class="panel-head">网段扫描
-    <input id="scan-subnet" class="input input-sm" style="max-width:240px"
-           placeholder="如 192.168.110.0/24">
-    <button class="btn" onclick="scanSubnet()" id="btn-scan">扫描设备</button>
-    <span id="scan-status" class="small placeholder-tip"></span>
-  </div>
-  <div class="panel-body" id="scan-result-wrap" style="display:none">
-    <table class="data-table">
-      <thead><tr><th style="width:36px"><input type="checkbox" id="scan-check-all"
-        onchange="toggleScanCheckAll(this)"></th>
-        <th>IP</th><th>MAC</th><th>状态</th><th>操作</th></tr></thead>
-      <tbody id="scan-rows"></tbody>
-    </table>
-    <div style="margin-top:10px">
-      <button class="btn" onclick="registerSelected()">登记选中设备</button>
-      <span class="placeholder-tip small">扫描基于 ARP，仅限与服务器同网段；登记后即可勾选装机。</span>
-    </div>
-  </div>
-</div>
-
-<div class="panel">
-  <div class="panel-head">PXE 引导发现
-    <button class="btn btn-plain" onclick="loadPxeDiscovered()">刷新</button>
-    <span class="placeholder-tip small">按过 PXE 启动（如重启选网络启动）的机器会出现在这里</span>
-  </div>
-  <div class="panel-body">
-    <table class="data-table">
-      <thead><tr><th>MAC</th><th>架构</th><th>最近引导请求</th><th>状态</th><th>操作</th></tr></thead>
-      <tbody id="pxe-disc-rows"><tr><td colspan="5" class="placeholder-tip">暂无发现</td></tr></tbody>
-    </table>
-  </div>
-</div>
-
-<div class="panel">
-  <div class="panel-head">
-    设备列表
+  <div class="panel-head">设备列表
     <input id="machine-search" class="input input-sm" placeholder="搜索主机名 / MAC / 主板型号" onkeydown="if(event.key==='Enter')loadMachines()">
     <select id="machine-stage" class="input input-sm" onchange="loadMachines()">
       <option value="">全部状态</option>

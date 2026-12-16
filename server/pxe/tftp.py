@@ -42,14 +42,14 @@ class TftpService:
     """UDP 69 上的 TFTP 读服务（仅 RRQ，不支持写入）。"""
 
     def __init__(self, root_dir: Path, port: int = 69, bind_host: str = "0.0.0.0",
-                 dynamic_files: Optional[dict] = None, allowed_subnets=None):
+                 dynamic_files: Optional[dict] = None, allowed_ranges=None):
         self.root_dir = Path(root_dir)
         self.port = port
         self.bind_host = bind_host
         # 动态文件（如 bootstrap.ipxe 由 bootmenu 生成）：name → callable() -> bytes
         self.dynamic_files = dynamic_files or {}
         # 网段白名单（ipaddress.IPv4Network 列表）；空 = 不限制
-        self.allowed_subnets = list(allowed_subnets or [])
+        self.allowed_ranges = list(allowed_ranges or [])
         self._transport: Optional[asyncio.DatagramTransport] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self.events: deque = deque(maxlen=200)
@@ -93,7 +93,7 @@ class TftpService:
 
     async def handle_datagram(self, data: bytes, addr) -> None:
         # 网段白名单：来源不在白名单内的 TFTP 请求直接拒绝
-        if not ip_allowed(addr[0], self.allowed_subnets):
+        if not ip_allowed(addr[0], self.allowed_ranges):
             self.record("subnet_rejected",
                         detail=f"来源 {addr[0]} 不在网段白名单内，拒绝 TFTP 请求")
             return

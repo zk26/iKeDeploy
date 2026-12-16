@@ -12,7 +12,7 @@ import logging
 from server.config import PXE_CONFIG, SERVER_CONFIG, PAYLOAD_DIR
 from server.pxe import bootmenu
 from server.pxe.proxydhcp import ProxyDhcpService
-from server.pxe.subnets import parse_subnets
+from server.pxe.subnets import parse_ranges
 from server.pxe.tftp import TftpService
 
 log = logging.getLogger("ikedeploy.pxe")
@@ -31,7 +31,8 @@ class PxeManager:
         return {
             "enabled": self.running,
             "dry_run": PXE_CONFIG["dry_run"],
-            "allowed_subnets": PXE_CONFIG.get("allowed_subnets", []),
+            "answer_ranges": PXE_CONFIG.get("answer_ranges", []),
+            "suggested_range": self._suggested_range(),
             "server_ip": SERVER_CONFIG.get("server_ip") or "127.0.0.1",
             "port": SERVER_CONFIG["port"],
             "proxydhcp_port": PXE_CONFIG["proxydhcp_port"],
@@ -40,6 +41,15 @@ class PxeManager:
             "tftp_running": self.tftp is not None,
             "events": self.events()[-50:],
         }
+
+    @staticmethod
+    def _suggested_range() -> dict | None:
+        """默认应答范围：服务器所在网段的 x.x.x.1 ~ x.x.x.254（无 IP 时为 None）。"""
+        ip = SERVER_CONFIG.get("server_ip")
+        if not ip:
+            return None
+        prefix = ".".join(ip.split(".")[:3])
+        return {"start": prefix + ".1", "end": prefix + ".254"}
 
     def payload_files(self) -> list[dict]:
         """引导文件清单（就绪/缺失、大小），供设置页展示。"""
@@ -70,19 +80,19 @@ class PxeManager:
             return
         server_ip = SERVER_CONFIG.get("server_ip") or "127.0.0.1"
         loop = asyncio.get_running_loop()
-        subnets = parse_subnets(PXE_CONFIG.get("allowed_subnets"))
+        ranges = parse_ranges(PXE_CONFIG.get("answer_ranges"))
 
         self.proxydhcp = ProxyDhcpService(
             server_ip=server_ip,
             port=PXE_CONFIG["proxydhcp_port"],
             dry_run=PXE_CONFIG["dry_run"],
-            allowed_subnets=subnets,
+            allowed_ranges=ranges,
         )
         self.tftp = TftpService(
             root_dir=PAYLOAD_DIR / "tftp",
             port=PXE_CONFIG["tftp_port"],
             dynamic_files={"bootstrap.ipxe": bootmenu.static_bootstrap},
-            allowed_subnets=subnets,
+            allowed_ranges=ranges,
         )
         try:
             await self.proxydhcp.start()

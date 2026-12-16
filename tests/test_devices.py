@@ -1,13 +1,19 @@
-"""设备管理测试：网段扫描校验、PXE 发现、设备登记、快速装机。"""
+"""设备管理测试：设备登记核心、快速装机、任务进行中检测。
+
+设备发现入口 = PXE 应答自动登记（proxydhcp → device_registry.ensure_machine），
+主动网段扫描已按用户要求移除。
+"""
 
 import os
 import tempfile
 
 os.environ.setdefault("IKEDEPLOY_DATA_DIR", tempfile.mkdtemp())
 
+import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from server.db import db, utcnow  # noqa: E402
+from server.deploy.device_registry import ensure_machine  # noqa: E402
 from server.main import app  # noqa: E402
 
 client = TestClient(app)
@@ -28,60 +34,40 @@ def seed_image(image_id: str) -> None:
         (image_id, "d" * 64, utcnow()))
 
 
-# ---------- 网段扫描 ----------
+# ---------- 设备登记核心（PXE 应答自动登记共用） ----------
 
-def test_scan_invalid_subnet():
-    r = client.post("/api/v1/scan", json={"subnet": "not-a-subnet"})
-    assert r.status_code == 400
-    assert "无效的网段" in r.json()["detail"]
-
-
-def test_scan_oversized_subnet():
-    """超过单次扫描上限的网段必须被拒绝（在探测开始前）。"""
-    r = client.post("/api/v1/scan", json={"subnet": "10.0.0.0/8"})
-    assert r.status_code == 400
-    assert "网段过大" in r.json()["detail"]
-
-
-# ---------- PXE 被动发现 ----------
-
-def test_pxe_discovered_endpoint():
-    r = client.get("/api/v1/discover/pxe")
-    assert r.status_code == 200
-    assert "devices" in r.json()
-
-
-# ---------- 设备登记 ----------
-
-def test_register_machine_default_hostname():
+def test_ensure_machine_default_hostname():
     mac = _unique_mac()
-    r = client.post("/api/v1/machines/register", json={"mac": mac})
-    assert r.status_code == 200
-    body = r.json()
-    assert body["created"] is True
-    assert body["machine"]["mac"] == mac
+    result = ensure_machine(mac)
+    assert result["created"] is True
+    assert result["machine"]["mac"] == mac
     # 默认主机名 = PC- + MAC 后 4 位
-    assert body["machine"]["hostname"] == "PC-" + mac.replace(":", "")[-4:].upper()
+    assert result["machine"]["hostname"] == "PC-" + mac.replace(":", "")[-4:].upper()
 
     # 重复登记幂等：不新建，返回已有记录
-    r2 = client.post("/api/v1/machines/register",
-                     json={"mac": mac, "hostname": "自定义名"})
-    assert r2.status_code == 200
-    assert r2.json()["created"] is False
-    assert r2.json()["machine"]["hostname"] == "PC-" + mac.replace(":", "")[-4:].upper()
+    result2 = ensure_machine(mac)
+    assert result2["created"] is False
+    assert result2["machine"]["id"] == result["machine"]["id"]
+    assert result2["machine"]["hostname"] == "PC-" + mac.replace(":", "")[-4:].upper()
 
 
-def test_register_machine_invalid_mac():
-    r = client.post("/api/v1/machines/register", json={"mac": "zz:11:22:33:44:55"})
-    assert r.status_code == 400
-    assert "MAC 地址无效" in r.json()["detail"]
+def test_ensure_machine_accepts_hyphen_mac():
+    """连字符格式 MAC（Windows 常见）自动归一化为冒号格式。"""
+    plain = _unique_mac()
+    hyphen = plain.replace(":", "-")
+    result = ensure_machine(hyphen)
+    assert result["machine"]["mac"] == plain
+
+
+def test_ensure_machine_invalid_mac():
+    with pytest.raises(ValueError, match="MAC 地址无效"):
+        ensure_machine("zz:11:22:33:44:55")
 
 
 # ---------- 快速装机 ----------
 
 def test_quick_deploy_happy_path():
-    reg = client.post("/api/v1/machines/register",
-                      json={"mac": _unique_mac()}).json()
+    reg = ensure_machine(_unique_mac())
     machine_id = reg["machine"]["id"]
     mac = reg["machine"]["mac"]
     seed_image("dev-img1")
@@ -111,8 +97,7 @@ def test_quick_deploy_happy_path():
 
 
 def test_quick_deploy_unattended_default_true():
-    reg = client.post("/api/v1/machines/register",
-                      json={"mac": _unique_mac()}).json()
+    reg = ensure_machine(_unique_mac())
     seed_image("dev-img2")
     r = client.post("/api/v1/deploy/quick", json={
         "machine_ids": [reg["machine"]["id"]], "image_id": "dev-img2",
@@ -140,8 +125,7 @@ def test_deploy_active_endpoint():
     body = client.get("/api/v1/deploy/active").json()
     assert set(body) >= {"active", "running_jobs", "winpe_building"}
 
-    reg = client.post("/api/v1/machines/register",
-                      json={"mac": _unique_mac()}).json()
+    reg = ensure_machine(_unique_mac())
     seed_image("dev-img5")
     r = client.post("/api/v1/deploy/quick", json={
         "machine_ids": [reg["machine"]["id"]], "image_id": "dev-img5"})

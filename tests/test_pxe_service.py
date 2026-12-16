@@ -1,4 +1,4 @@
-"""PXE 服务管理测试：启停与运行态同步、网段白名单（不绑定真实端口）。"""
+"""PXE 服务管理测试：启停与运行态同步、应答范围（不绑定真实端口）。"""
 
 import asyncio
 
@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from server.config import PXE_CONFIG
 from server.main import app
 from server.pxe import service as pxe_service
-from server.pxe.subnets import ip_allowed, parse_subnets
+from server.pxe.subnets import ip_allowed, parse_ranges, range_from_subnet
 
 client = TestClient(app)
 
@@ -43,57 +43,73 @@ def test_pxe_start_stop_syncs_enabled_state(monkeypatch):
     assert PXE_CONFIG["enabled"] is False
 
 
-def test_parse_subnets_valid_and_invalid():
-    nets = parse_subnets(["192.168.110.0/24", "10.1.1.5", "", "  "])
-    assert [str(n) for n in nets] == ["192.168.110.0/24", "10.1.1.5/32"]
-    with pytest.raises(ValueError):
-        parse_subnets(["not-a-subnet"])
-    with pytest.raises(ValueError):
-        parse_subnets(["192.168.110.0/99"])
-    assert parse_subnets(None) == []
+def test_parse_ranges_valid_and_invalid():
+    ranges = parse_ranges([
+        {"start": "192.168.110.1", "end": "192.168.110.254"},
+        {"start": "", "end": ""},  # 空行跳过
+    ])
+    assert ranges == [(int("c0a86e01", 16), int("c0a86efe", 16))]
+    with pytest.raises(ValueError, match="无效的应答范围"):
+        parse_ranges([{"start": "not-an-ip", "end": "192.168.110.254"}])
+    with pytest.raises(ValueError, match="起始 IP 不能大于结束 IP"):
+        parse_ranges([{"start": "192.168.110.254", "end": "192.168.110.1"}])
+    with pytest.raises(ValueError, match="不完整"):
+        parse_ranges([{"start": "192.168.110.1", "end": ""}])
+    assert parse_ranges(None) == []
+    assert parse_ranges([]) == []
+
+
+def test_range_from_subnet_legacy_conversion():
+    """旧版 CIDR 白名单自动转换为起始~结束范围。"""
+    assert range_from_subnet("192.168.110.0/24") == {
+        "start": "192.168.110.1", "end": "192.168.110.254"}
 
 
 def test_ip_allowed_matching():
-    nets = parse_subnets(["192.168.110.0/24"])
-    assert ip_allowed("192.168.110.55", nets)
-    assert not ip_allowed("192.168.50.100", nets)
-    # 空白名单 = 不限制
+    ranges = parse_ranges([{"start": "192.168.110.1", "end": "192.168.110.254"}])
+    assert ip_allowed("192.168.110.55", ranges)
+    assert not ip_allowed("192.168.110.0", ranges)  # 范围从 .1 开始
+    assert not ip_allowed("192.168.50.100", ranges)
+    # 空范围 = 不限制
     assert ip_allowed("8.8.8.8", [])
-    # 非法 IP 一律拒绝（有白名单时）
-    assert not ip_allowed("garbage", nets)
+    # 非法 IP 一律拒绝（有范围时）
+    assert not ip_allowed("garbage", ranges)
 
 
-def test_pxe_start_passes_whitelist_to_services(monkeypatch):
-    """启动 PXE 时必须把配置里的网段白名单传给 ProxyDHCP 与 TFTP。"""
+def test_pxe_start_passes_ranges_to_services(monkeypatch):
+    """启动 PXE 时必须把配置里的应答范围传给 ProxyDHCP 与 TFTP。"""
     captured = {}
 
     class CaptureService(_FakeService):
         def __init__(self, **kwargs):
             super().__init__(**kwargs)
-            captured.setdefault("subnets", []).append(kwargs.get("allowed_subnets"))
+            captured.setdefault("ranges", []).append(kwargs.get("allowed_ranges"))
 
     monkeypatch.setattr(pxe_service, "ProxyDhcpService", CaptureService)
     monkeypatch.setattr(pxe_service, "TftpService", CaptureService)
-    monkeypatch.setitem(PXE_CONFIG, "allowed_subnets", ["192.168.110.0/24"])
+    monkeypatch.setitem(PXE_CONFIG, "answer_ranges",
+                        [{"start": "192.168.110.1", "end": "192.168.110.254"}])
     manager = pxe_service.PxeManager()
     asyncio.run(manager.start())
     asyncio.run(manager.stop())
-    nets = [str(n) for n in captured["subnets"][0]]
-    assert nets == ["192.168.110.0/24"]
+    assert captured["ranges"][0] == [(int("c0a86e01", 16), int("c0a86efe", 16))]
 
 
-def test_subnets_api_and_persistence(monkeypatch):
-    """POST /pxe/subnets：合法网段保存并持久化；非法网段 400；清空恢复不限制。"""
-    monkeypatch.setitem(PXE_CONFIG, "allowed_subnets", [])
+def test_ranges_api_and_persistence(monkeypatch):
+    """POST /pxe/ranges：合法范围保存并持久化；非法范围 400；清空恢复不限制。"""
+    monkeypatch.setitem(PXE_CONFIG, "answer_ranges", [])
 
-    r = client.post("/api/v1/pxe/subnets", json={"subnets": ["192.168.110.0/24"]})
+    r = client.post("/api/v1/pxe/ranges", json={"ranges": [
+        {"start": "192.168.110.1", "end": "192.168.110.254"}]})
     assert r.status_code == 200
-    assert r.json()["allowed_subnets"] == ["192.168.110.0/24"]
+    assert r.json()["answer_ranges"] == [
+        {"start": "192.168.110.1", "end": "192.168.110.254"}]
 
-    r = client.post("/api/v1/pxe/subnets", json={"subnets": ["bad-subnet"]})
+    r = client.post("/api/v1/pxe/ranges", json={"ranges": [
+        {"start": "bad-ip", "end": "192.168.110.254"}]})
     assert r.status_code == 400
-    assert "无效的网段" in r.json()["detail"]
+    assert "无效的应答范围" in r.json()["detail"]
 
-    r = client.post("/api/v1/pxe/subnets", json={"subnets": []})
+    r = client.post("/api/v1/pxe/ranges", json={"ranges": []})
     assert r.status_code == 200
-    assert r.json()["allowed_subnets"] == []
+    assert r.json()["answer_ranges"] == []

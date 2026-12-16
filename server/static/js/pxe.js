@@ -18,11 +18,8 @@
     dryBtn.textContent = dryRun ? 'DRY-RUN 已开启（点击关闭）' : 'DRY-RUN 已关闭（点击开启）';
     dryBtn.classList.toggle('danger', !dryRun);
 
-    // 网段白名单：输入中不打扰用户，失焦状态下跟随服务端状态
-    const subnetsInput = document.getElementById('pxe-subnets');
-    if (subnetsInput && document.activeElement !== subnetsInput) {
-      subnetsInput.value = (s.allowed_subnets || []).join(', ');
-    }
+    // 应答范围：用户编辑过（rangesDirty）则不覆盖输入内容
+    renderRangeRows(s.answer_ranges, s.suggested_range);
 
     const list = document.getElementById('pxe-events');
     if (!s.events.length) {
@@ -61,16 +58,57 @@
     if (r.ok) render(await r.json());
   };
 
-  window.saveSubnets = async function () {
-    const input = document.getElementById('pxe-subnets');
-    const subnets = input.value.split(/[,，\s]+/).map(x => x.trim()).filter(Boolean);
-    const r = await fetch('/api/v1/pxe/subnets', {
+  /* ---------------- 应答范围（起始~结束 IP，多段） ---------------- */
+
+  let rangesDirty = false;
+
+  function rangeRowHtml(start, end) {
+    return '<div style="display:flex; gap:6px; margin-bottom:4px" class="pxe-range-row">' +
+      '<input class="input input-sm range-start" style="flex:1" placeholder="起始 IP，如 192.168.110.1" value="' + (start || '') + '">' +
+      '<span style="align-self:center;color:#94a3b8">~</span>' +
+      '<input class="input input-sm range-end" style="flex:1" placeholder="结束 IP，如 192.168.110.254" value="' + (end || '') + '">' +
+      '<button class="btn btn-plain danger-text" onclick="removeRangeRow(this)">✕</button>' +
+      '</div>';
+  }
+
+  function renderRangeRows(ranges, suggested) {
+    if (rangesDirty) return; // 用户正在编辑，轮询不打扰
+    const wrap = document.getElementById('pxe-range-rows');
+    if (!wrap) return;
+    const list = (ranges && ranges.length) ? ranges : (suggested ? [suggested] : []);
+    wrap.innerHTML = list.length
+      ? list.map(r => rangeRowHtml(r.start, r.end)).join('')
+      : rangeRowHtml('', '');
+  }
+
+  window.addRangeRow = function () {
+    rangesDirty = true;
+    const wrap = document.getElementById('pxe-range-rows');
+    if (wrap) wrap.insertAdjacentHTML('beforeend', rangeRowHtml('', ''));
+  };
+
+  window.removeRangeRow = function (btn) {
+    const row = btn.closest('.pxe-range-row');
+    const wrap = document.getElementById('pxe-range-rows');
+    if (row) row.remove();
+    if (wrap && !wrap.querySelector('.pxe-range-row')) wrap.innerHTML = rangeRowHtml('', '');
+  };
+
+  window.saveRanges = async function () {
+    const rows = Array.from(document.querySelectorAll('#pxe-range-rows .pxe-range-row'));
+    const ranges = rows.map(row => ({
+      start: row.querySelector('.range-start').value.trim(),
+      end: row.querySelector('.range-end').value.trim(),
+    })).filter(r => r.start || r.end);
+    const r = await fetch('/api/v1/pxe/ranges', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subnets })
+      body: JSON.stringify({ ranges })
     });
     if (r.ok) {
+      rangesDirty = false;
       render(await r.json());
-      alert(subnets.length ? '网段白名单已保存并即时生效' : '已清除网段白名单（应答所有网段）');
+      alert(ranges.length ? '应答范围已保存并即时生效，范围内的机器 PXE 启动后会自动登记进设备管理'
+        : '已清空应答范围（应答所有网段）');
     } else {
       alert('保存失败：' + (await r.json()).detail);
     }

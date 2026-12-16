@@ -63,9 +63,9 @@ def test_images_page_is_dedicated():
 def test_devices_page_is_dedicated():
     response = client.get("/devices")
     assert response.status_code == 200
-    assert "网段扫描" in response.text
     assert "设备列表" in response.text
     assert "开始装机" in response.text
+    assert "网段扫描" not in response.text  # 主动扫描已移除（PXE 应答自动登记）
 
 
 def test_drivers_page_is_dedicated():

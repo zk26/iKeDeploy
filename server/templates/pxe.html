@@ -13,16 +13,20 @@
     <div class="kv"><span>DRY-RUN 安全模式</span>
       <button id="btn-dryrun" class="btn" onclick="toggleDryRun()">-</button>
     </div>
-    <div class="kv"><span>网段白名单</span>
-      <span style="display:flex; gap:8px; align-items:center;">
-        <input id="pxe-subnets" class="input" style="max-width:360px"
-               placeholder="如 192.168.110.0/24，多个用逗号分隔；留空不限制">
-        <button class="btn" onclick="saveSubnets()">保存</button>
+    <div class="kv" style="align-items:flex-start"><span>应答范围</span>
+      <span style="display:flex; flex-direction:column; gap:6px; width:420px">
+        <div id="pxe-range-rows"></div>
+        <span style="display:flex; gap:8px">
+          <button class="btn btn-plain" onclick="addRangeRow()">添加范围</button>
+          <button class="btn" onclick="saveRanges()">保存</button>
+        </span>
       </span>
     </div>
     <p class="placeholder-tip" style="margin-top:10px">
-      网段白名单：设置后 ProxyDHCP / TFTP 只应答白名单网段（如指定网点）的装机请求，
-      其他网段直接拒绝并记入日志；留空表示应答所有网段。保存后立即生效，无需重启服务。
+      应答范围：设置后 ProxyDHCP / TFTP 只应答范围内（如指定网点）的装机请求，
+      <b>范围内的机器发起 PXE 启动会自动登记进设备管理</b>，无需手动录入 MAC；
+      范围外直接拒绝并记入日志。默认预填服务器所在网段，可添加多个范围；
+      全部清空保存表示应答所有网段。保存后立即生效，无需重启服务。
     </p>
     <p class="placeholder-tip" style="margin-top:4px">
       ProxyDHCP 只提供 PXE 引导信息，不分配 IP 地址。DRY-RUN 开启时仅记录日志不发送应答；

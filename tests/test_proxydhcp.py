@@ -10,7 +10,7 @@ from server.pxe.architecture import (  # noqa: E402
     architecture_name, boot_file_for, build_proxy_reply,
 )
 from server.pxe.proxydhcp import ProxyDhcpService  # noqa: E402
-from server.pxe.subnets import parse_subnets  # noqa: E402
+from server.pxe.subnets import parse_ranges  # noqa: E402
 
 
 def make_discover(mac=b"\xaa\xbb\xcc\xdd\xee\x01", pxe=True, arch=0x0009,
@@ -124,10 +124,11 @@ def test_malformed_packet_safe():
     assert fake.sent == []
 
 
-def test_subnet_whitelist_rejects_outside():
-    """白名单网段外的装机请求：不发送应答，记录拒绝事件。"""
+def test_answer_range_rejects_outside():
+    """应答范围外的装机请求：不发送应答，记录拒绝事件。"""
     service = ProxyDhcpService(server_ip="192.168.50.10", dry_run=False,
-                               allowed_subnets=parse_subnets(["192.168.110.0/24"]))
+                               allowed_ranges=parse_ranges(
+                                   [{"start": "192.168.110.1", "end": "192.168.110.254"}]))
     fake = FakeTransport()
     service._transport = fake
     service.handle_datagram(make_discover(), ("192.168.50.100", 68))
@@ -136,21 +137,27 @@ def test_subnet_whitelist_rejects_outside():
     assert "subnet_rejected" in events
 
 
-def test_subnet_whitelist_allows_inside():
-    """白名单网段内的装机请求正常应答。"""
+def test_answer_range_allows_inside_and_auto_registers():
+    """范围内的装机请求正常应答，且自动登记进设备管理（发现即入库）。"""
     service = ProxyDhcpService(server_ip="192.168.50.10", dry_run=False,
-                               allowed_subnets=parse_subnets(["192.168.110.0/24"]))
+                               allowed_ranges=parse_ranges(
+                                   [{"start": "192.168.110.1", "end": "192.168.110.254"}]))
     fake = FakeTransport()
     service._transport = fake
+    mac = "AA:BB:CC:DD:EE:01"  # make_discover 默认 MAC 的归一化格式
     service.handle_datagram(make_discover(), ("192.168.110.55", 68))
     assert len(fake.sent) == 1
     assert [e["event"] for e in service.events].count("pxe_reply_sent") == 1
+    from server.db import db
+    row = db.query_one("SELECT * FROM machines WHERE mac = ?", (mac,))
+    assert row is not None
+    assert row["hostname"].startswith("PC-")
 
 
-def test_subnet_empty_whitelist_allows_all():
-    """白名单为空（默认）= 不限制，任何网段都可应答。"""
+def test_answer_range_empty_allows_all():
+    """范围为空（默认）= 不限制，任何网段都可应答。"""
     service = ProxyDhcpService(server_ip="192.168.50.10", dry_run=False,
-                               allowed_subnets=parse_subnets([]))
+                               allowed_ranges=parse_ranges([]))
     fake = FakeTransport()
     service._transport = fake
     service.handle_datagram(make_discover(), ("10.99.1.2", 68))

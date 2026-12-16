@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
-from server.config import PXE_CONFIG, set_allowed_subnets
+from server.config import PXE_CONFIG, set_answer_ranges
 from server.db import db
 from server.pxe import bootmenu
 from server.pxe.service import pxe_manager
@@ -23,8 +23,8 @@ class DryRunToggle(BaseModel):
     dry_run: bool
 
 
-class SubnetsUpdate(BaseModel):
-    subnets: list[str] = []
+class RangesUpdate(BaseModel):
+    ranges: list[dict] = []
 
 
 @router.get("/pxe/status")
@@ -55,15 +55,16 @@ async def pxe_dry_run(body: DryRunToggle) -> dict:
     return pxe_manager.status()
 
 
-@router.post("/pxe/subnets")
-async def pxe_subnets(body: SubnetsUpdate) -> dict:
-    """设置网段白名单（空 = 不限制）；校验失败返回 400，运行中服务即时生效。"""
+@router.post("/pxe/ranges")
+async def pxe_ranges(body: RangesUpdate) -> dict:
+    """设置应答范围（[{start,end}]，空 = 不限制）；校验失败返回 400，运行中服务即时生效。"""
     try:
-        normalized = set_allowed_subnets(body.subnets)
+        normalized = set_answer_ranges(body.ranges)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    db.audit("admin", "pxe_subnets", detail={"allowed_subnets": normalized})
-    log.warning("PXE 网段白名单已更新：%s", normalized or "（不限制）")
+    db.audit("admin", "pxe_ranges", detail={"answer_ranges": normalized})
+    log.warning("PXE 应答范围已更新：%s",
+                normalized or "（不限制，应答所有来源）")
     return pxe_manager.status()
 
 

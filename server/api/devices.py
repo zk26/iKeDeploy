@@ -1,102 +1,24 @@
-"""设备管理 API：网段扫描、PXE 被动发现、设备登记、快速装机。
+"""设备管理 API：快速装机。
+
+设备发现入口 = PXE 应答（proxydhcp 收到范围内引导请求即自动登记，
+见 server/deploy/device_registry.ensure_machine），本模块不再提供主动扫描。
 
 设计目标（用户简化流程）：
-    设置网段 → 扫描出在线设备 → 登记到设备列表
-    → 勾选设备 → 选 ISO → 设无人值守等选项 → 一键装机
+    PXE 设置应答范围 → 机器网络启动自动登记 → 勾选设备 → 选 ISO → 选项 → 一键装机
     「装机批次」不再是用户概念，内部自动创建单次批次驱动既有部署引擎。
 """
 
 import logging
 import time
-import uuid
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from server.db import db, utcnow
-from server.deploy import discovery, job_manager
-from server.pxe.service import pxe_manager
+from server.deploy import job_manager
 
 log = logging.getLogger("ikedeploy.api.devices")
 router = APIRouter(prefix="/api/v1")
-
-
-class ScanRequest(BaseModel):
-    subnet: str = Field(min_length=1)
-
-
-@router.post("/scan")
-def scan_devices(body: ScanRequest) -> dict:
-    """主动扫描网段：返回在线设备 [{ip, mac}]，并标记是否已在设备列表。"""
-    try:
-        devices = discovery.scan_subnet(body.subnet)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"扫描失败：{exc}")
-    registered = {row["mac"] for row in db.query("SELECT mac FROM machines")}
-    for item in devices:
-        item["registered"] = item["mac"] in registered
-    db.audit("admin", "subnet_scan", detail={"subnet": body.subnet,
-                                             "found": len(devices)})
-    return {"subnet": body.subnet, "devices": devices}
-
-
-@router.get("/discover/pxe")
-def pxe_discovered() -> dict:
-    """PXE 被动发现：从 PXE 实时日志提取发起过引导请求的设备（按 MAC 去重）。"""
-    events = pxe_manager.events()
-    discovered: dict[str, dict] = {}
-    for event in events:
-        if event.get("event") != "pxe_discover" or not event.get("mac"):
-            continue
-        mac = event["mac"]
-        current = discovered.setdefault(mac, {"mac": mac, "arch": "",
-                                              "last_time": ""})
-        detail = event.get("detail") or ""
-        if "arch=" in detail:
-            arch = detail.split("arch=")[1].split(" ")[0]
-            current["arch"] = arch
-        if event.get("time", "") > current["last_time"]:
-            current["last_time"] = event["time"]
-    registered = {row["mac"] for row in db.query("SELECT mac FROM machines")}
-    devices = sorted(discovered.values(), key=lambda item: item["last_time"])
-    for item in devices:
-        item["registered"] = item["mac"] in registered
-    return {"devices": devices}
-
-
-class RegisterRequest(BaseModel):
-    mac: str = Field(min_length=12)
-    hostname: str = ""
-    ip: str = ""
-
-
-def _default_hostname(mac: str) -> str:
-    return "PC-" + mac.replace(":", "")[-4:].upper()
-
-
-@router.post("/machines/register")
-def register_machine(body: RegisterRequest) -> dict:
-    """登记设备到设备列表（扫描结果 / PXE 发现的 MAC 均可登记）。"""
-    from server.pxe import bootmenu
-    mac = bootmenu.normalize_mac(body.mac)
-    hex_only = mac.replace(":", "")
-    if len(mac) != 17 or not all(c in "0123456789ABCDEF" for c in hex_only):
-        raise HTTPException(status_code=400, detail=f"MAC 地址无效: {body.mac}")
-    existing = db.query_one("SELECT * FROM machines WHERE mac = ?", (mac,))
-    if existing:
-        return {"ok": True, "machine": existing, "created": False}
-    machine_id = uuid.uuid4().hex[:12]
-    db.execute(
-        """INSERT INTO machines (id, mac, hostname, stage, created_at, updated_at)
-           VALUES (?, ?, ?, 'registered', ?, ?)""",
-        (machine_id, mac, body.hostname.strip() or _default_hostname(mac),
-         utcnow(), utcnow()))
-    db.audit("admin", "machine_register", target=machine_id,
-             detail={"mac": mac, "ip": body.ip or None})
-    machine = db.query_one("SELECT * FROM machines WHERE id = ?", (machine_id,))
-    return {"ok": True, "machine": machine, "created": True}
 
 
 class QuickDeployRequest(BaseModel):
@@ -128,12 +50,6 @@ def quick_deploy(body: QuickDeployRequest) -> dict:
                 "UPDATE machines SET hostname = ?, updated_at = ? WHERE id = ?",
                 (f"{body.hostname_prefix.strip()}-{suffix}", utcnow(),
                  machine["id"]))
-    elif any(not machine["hostname"] for machine in machines):
-        for machine in machines:
-            if not machine["hostname"]:
-                db.execute(
-                    "UPDATE machines SET hostname = ?, updated_at = ? WHERE id = ?",
-                    (_default_hostname(machine["mac"]), utcnow(), machine["id"]))
 
     try:
         job = job_manager.create_job(

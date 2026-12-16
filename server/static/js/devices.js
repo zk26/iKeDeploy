@@ -1,4 +1,4 @@
-/* 设备管理页：网段扫描 / PXE 发现 / 设备列表 / 快速装机 */
+/* 设备管理页：设备列表（PXE 应答自动登记）/ 快速装机 */
 (function () {
   'use strict';
 
@@ -18,118 +18,6 @@
     return '<span class="badge ' + entry[0] + '">' + esc(entry[1]) + '</span>';
   }
 
-  /* ---------------- 网段扫描 ---------------- */
-
-  window.scanSubnet = async function () {
-    const subnet = document.getElementById('scan-subnet').value.trim();
-    const status = document.getElementById('scan-status');
-    if (!subnet) { alert('请输入要扫描的网段，如 192.168.110.0/24'); return; }
-    const btn = document.getElementById('btn-scan');
-    btn.disabled = true; btn.textContent = '扫描中…';
-    status.textContent = '正在扫描（约需几秒）…';
-    try {
-      const r = await fetch('/api/v1/scan', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subnet })
-      });
-      const body = await r.json();
-      if (!r.ok) { alert('扫描失败：' + body.detail); status.textContent = ''; return; }
-      status.textContent = '发现 ' + body.devices.length + ' 台在线设备';
-      renderScanRows(body.devices);
-    } catch (e) {
-      alert('扫描失败：' + e);
-      status.textContent = '';
-    } finally {
-      btn.disabled = false; btn.textContent = '扫描设备';
-    }
-  };
-
-  let scanDevices = [];
-
-  function renderScanRows(devices) {
-    scanDevices = devices;
-    const wrap = document.getElementById('scan-result-wrap');
-    const tbody = document.getElementById('scan-rows');
-    wrap.style.display = 'block';
-    if (!devices.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="placeholder-tip">该网段没有发现在线设备</td></tr>';
-      return;
-    }
-    tbody.innerHTML = devices.map(d =>
-      '<tr><td><input type="checkbox" class="scan-check" data-mac="' + esc(d.mac) + '"' +
-      (d.registered ? ' disabled' : ' checked') + '></td>' +
-      '<td class="mono">' + esc(d.ip) + '</td>' +
-      '<td class="mono">' + esc(d.mac) + '</td>' +
-      '<td>' + (d.registered ? '<span class="badge ok">已登记</span>' : '<span class="badge">未登记</span>') + '</td>' +
-      '<td>' + (d.registered ? '-' :
-        '<button class="btn btn-plain" onclick="registerOne(\'' + esc(d.mac) + '\')">登记</button>') +
-      '</td></tr>').join('');
-  }
-
-  window.toggleScanCheckAll = function (box) {
-    document.querySelectorAll('.scan-check:not(:disabled)').forEach(cb => { cb.checked = box.checked; });
-  };
-
-  window.registerOne = async function (mac) {
-    await doRegister([mac]);
-    rescanRefresh(mac);
-  };
-
-  window.registerSelected = async function () {
-    const macs = Array.from(document.querySelectorAll('.scan-check:checked')).map(cb => cb.dataset.mac);
-    if (!macs.length) { alert('请先勾选要登记的设备'); return; }
-    await doRegister(macs);
-  };
-
-  /* 登记后局部刷新该行状态 */
-  function rescanRefresh(mac) {
-    const item = scanDevices.find(d => d.mac === mac);
-    if (item) item.registered = true;
-    renderScanRows(scanDevices);
-  }
-
-  async function doRegister(macs) {
-    let created = 0;
-    for (const mac of macs) {
-      const r = await fetch('/api/v1/machines/register', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mac })
-      });
-      const body = await r.json();
-      if (!r.ok) { alert('登记失败 ' + mac + '：' + body.detail); continue; }
-      if (body.created) created++;
-    }
-    alert('已登记 ' + macs.length + ' 台（新增 ' + created + ' 台，其余已存在）');
-    loadMachines();
-    loadPxeDiscovered();
-  }
-
-  /* ---------------- PXE 引导发现 ---------------- */
-
-  window.loadPxeDiscovered = async function () {
-    const r = await fetch('/api/v1/discover/pxe');
-    if (!r.ok) return;
-    const devices = (await r.json()).devices;
-    const tbody = document.getElementById('pxe-disc-rows');
-    if (!devices.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="placeholder-tip">暂无发现</td></tr>';
-      return;
-    }
-    tbody.innerHTML = devices.map(d =>
-      '<tr><td class="mono">' + esc(d.mac) + '</td>' +
-      '<td>' + esc(d.arch || '-') + '</td>' +
-      '<td class="small">' + esc((d.last_time || '').replace('T', ' ').slice(0, 19)) + '</td>' +
-      '<td>' + (d.registered ? '<span class="badge ok">已登记</span>' : '<span class="badge">未登记</span>') + '</td>' +
-      '<td>' + (d.registered ? '-' :
-        '<button class="btn btn-plain" onclick="registerPxe(\'' + esc(d.mac) + '\')">登记</button>') +
-      '</td></tr>').join('');
-  };
-
-  window.registerPxe = async function (mac) {
-    await doRegister([mac]);
-    loadPxeDiscovered();
-  };
-
   /* ---------------- 设备列表 ---------------- */
 
   window.loadMachines = async function () {
@@ -143,7 +31,7 @@
     const machines = (await r.json()).machines;
     const tbody = document.getElementById('machine-rows');
     if (!machines.length) {
-      tbody.innerHTML = '<tr><td colspan="12" class="placeholder-tip">暂无设备——请先在上方扫描网段或等待 PXE 引导发现</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="12" class="placeholder-tip">暂无设备——在 PXE 管理设置应答范围并开启 PXE 服务后，机器从网络启动（PXE）即自动登记到这里</td></tr>';
       return;
     }
     tbody.innerHTML = machines.map(m =>
@@ -362,6 +250,5 @@
   };
 
   loadMachines();
-  loadPxeDiscovered();
   setInterval(loadMachines, 10000);
 })();
