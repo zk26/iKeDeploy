@@ -86,6 +86,8 @@ class PxeManager:
             # 端口被占用/权限不足：回滚并向上抛出，不影响主服务
             await self.stop()
             raise RuntimeError(f"PXE 网络服务启动失败（端口可能被占用）: {exc}") from exc
+        # 回写运行态：概览页/健康检查读 PXE_CONFIG["enabled"]，必须与实际同步
+        PXE_CONFIG["enabled"] = True
         log.info("PXE 服务已全部启动 dry_run=%s", PXE_CONFIG["dry_run"])
 
     async def stop(self) -> None:
@@ -95,6 +97,7 @@ class PxeManager:
         if self.tftp:
             self.tftp.stop()
             self.tftp = None
+        PXE_CONFIG["enabled"] = False
         log.info("PXE 服务已全部停止")
 
 
