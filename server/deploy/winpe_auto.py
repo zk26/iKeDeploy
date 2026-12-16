@@ -16,7 +16,6 @@ import logging
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import threading
 import time
@@ -67,10 +66,9 @@ def copype_path() -> Path | None:
 
 
 def _scripts_dir() -> Path:
-    """build_winpe.ps1 所在目录：打包模式 resources/scripts，开发模式项目 scripts。"""
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent / "scripts"
-    return Path(__file__).resolve().parent.parent.parent / "scripts"
+    """build_winpe.ps1 所在目录：RESOURCE_BASE/scripts（打包=resources\scripts，源码=项目 scripts）。"""
+    from server.config import RESOURCE_BASE
+    return RESOURCE_BASE / "scripts"
 
 
 def status() -> dict:

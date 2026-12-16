@@ -108,6 +108,23 @@ def test_startnet_no_hardcoded_ip():
     assert "server.json" in content
 
 
+def test_packaged_resource_layout_alignment():
+    """打包资源路径必须与 electron-builder extraResources 布局对齐。
+
+    教训：装机版曾因 _scripts_dir 指向 resources\\server\\scripts（实际落在
+    resources\\scripts）导致一键部署"未找到构建脚本"；firstboot 同理。
+    源码模式下 RESOURCE_BASE 必须解析到项目根，三类资源均真实存在。
+    """
+    from server.config import RESOURCE_BASE
+    from server.deploy.winpe_auto import _scripts_dir
+
+    assert RESOURCE_BASE == PROJECT_ROOT
+    assert _scripts_dir() == RESOURCE_BASE / "scripts"
+    assert (RESOURCE_BASE / "scripts" / "build_winpe.ps1").is_file()
+    assert (RESOURCE_BASE / "winpe" / "firstboot" / "SetupComplete.cmd").is_file()
+    assert (RESOURCE_BASE / "winpe" / "firstboot" / "Install-Agent.ps1").is_file()
+
+
 def test_deploy_script_no_hardcoded_ip():
     content = (PROJECT_ROOT / "winpe" / "deploy.ps1").read_text(encoding="utf-8")
     assert "192.168" not in content

@@ -22,6 +22,15 @@ APP_TITLE = "iKeDeploy｜ikee装机中心"
 APP_SLOGAN = "一键部署 · 智能运维 · 高效管理"
 VERSION = "0.1.2"
 
+# 只读资源根（scripts/、winpe/firstboot 等随安装包分发的静态资源）：
+# - 源码模式：项目根（server/ 的上一级）
+# - PyInstaller onedir：exe 位于 <安装目录>\resources\server\，上一级即 resources\，
+#   与 electron-builder extraResources 的落盘布局（resources\scripts、resources\winpe）对齐
+if getattr(sys, "frozen", False):
+    RESOURCE_BASE = Path(sys.executable).resolve().parents[1]
+else:
+    RESOURCE_BASE = Path(__file__).resolve().parent.parent
+
 # 数据目录解析：环境变量优先 → PyInstaller 冻结模式用 exe 同级目录 → 源码模式用项目 data/
 def _resolve_data_dir() -> Path:
     env_dir = os.environ.get("IKEDEPLOY_DATA_DIR", "").strip()

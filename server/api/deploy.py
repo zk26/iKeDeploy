@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from server.config import PXE_CONFIG
+from server.config import PXE_CONFIG, RESOURCE_BASE
 from server.db import db, utcnow
 from server.deploy import disk_policy, unattend as unattend_mod
 from server.pxe import bootmenu
@@ -151,14 +151,14 @@ def diskpart(firmware: str = "uefi", disk: int = 0) -> PlainTextResponse:
 @router.get("/firstboot/setupcomplete", response_class=PlainTextResponse)
 def firstboot_setupcomplete() -> str:
     """Agent 预置钩子：SetupComplete.cmd 原文。"""
-    path = Path(__file__).resolve().parent.parent.parent / "winpe" / "firstboot" / "SetupComplete.cmd"
+    path = RESOURCE_BASE / "winpe" / "firstboot" / "SetupComplete.cmd"
     return path.read_text(encoding="utf-8")
 
 
 @router.get("/firstboot/install-agent", response_class=PlainTextResponse)
 def firstboot_install_agent() -> str:
     """Agent 预置钩子：Install-Agent.ps1 原文。"""
-    path = Path(__file__).resolve().parent.parent.parent / "winpe" / "firstboot" / "Install-Agent.ps1"
+    path = RESOURCE_BASE / "winpe" / "firstboot" / "Install-Agent.ps1"
     return path.read_text(encoding="utf-8")
 
 
