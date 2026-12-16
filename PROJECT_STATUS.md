@@ -111,6 +111,14 @@ Phase 10 完成（统一管理与收尾：概览/任务/日志/设置四页真�
 - 发布链修复（2026-12-16）：CI electron-builder 改用 --publish never（缺 GH_TOKEN 导致 v0.1.0/v0.1.1
   首次构建均失败，GitHub Release 从未生成）；v0.1.1 起发布成功：Release 资产 + updates/latest.json
   均由 CI 自动生成提交 main；PXE 启停回写 PXE_CONFIG[enabled]（概览页/健康检查此前永远显示"关闭"）
+- 产品流程简化·设备管理（2026-12-16）：批量装机（批次页）与机器台账合并为「设备管理」单页，推倒重来：
+  ①网段扫描（server/deploy/discovery.py，SendARP 并发探测，同网段 /22 以内，实测发现网关 MAC）；
+  ②PXE 被动发现（引导请求 MAC 去重列表，一键登记）；③设备登记 POST /machines/register（默认主机名
+  PC-MAC尾号）；④快速装机 POST /deploy/quick——勾选设备→选镜像→选项（无人值守开关/主机名前缀/管理员
+  密码）→内部自动创建并启动批次，批次概念从 UI 移除；⑤jobs 表新增 unattended/hostname_prefix/
+  custom_password 列（幂等迁移），deploy task 携带 unattended flag，WinPE deploy.ps1 关闭时跳过
+  unattend.xml（SetupComplete 原生钩子仍装 Agent，回执照常）；⑥DRY-RUN 默认改为关闭。
+  旧 machines.html/js、jobs.html/js 已删除；新增 devices.html/js；测试 146 项通过
 - 真机部署链（PXE→WinPE→DISM→BCDBoot→OOBE→Agent）未实测，需要 ADK、iPXE、wimboot、官方 ISO 与学生机
 - 测试统一使用 tests/conftest.py 设定的临时数据目录，勿在测试文件内再设置 IKEDEPLOY_DATA_DIR
 - 图标待用户提供 logo 后替换（当前为 Electron 默认图标 + 内置字符占位 logo）

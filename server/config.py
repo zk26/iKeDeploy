@@ -52,7 +52,7 @@ SERVER_CONFIG = {
 
 PXE_CONFIG = {
     "enabled": False,
-    "dry_run": True,          # DRY-RUN 默认开启，正式应答必须显式关闭
+    "dry_run": False,         # 快速装机流程默认正式应答（DRY-RUN 可在 PXE 页手动开启）
     "tftp_port": 69,
     "proxydhcp_port": 67,
     "proxy_port": 4011,

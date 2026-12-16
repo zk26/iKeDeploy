@@ -21,6 +21,7 @@ from server.api.images import router as images_router
 from server.api.deploy import router as deploy_router
 from server.api.agents import router as agents_router
 from server.api.machines import router as machines_router
+from server.api.devices import router as devices_router
 from server.api.drivers import router as drivers_router
 from server.api.jobs import router as jobs_router
 from server.api.repair import router as repair_router
@@ -56,6 +57,7 @@ app.include_router(images_router)
 app.include_router(deploy_router)
 app.include_router(agents_router)
 app.include_router(machines_router)
+app.include_router(devices_router)
 app.include_router(drivers_router)
 app.include_router(jobs_router)
 app.include_router(repair_router)
@@ -67,8 +69,8 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="stat
 
 # 侧边导航图标（内置字符图标，logo 确定后替换）
 NAV_ICONS = {
-    "overview": "◈", "images": "▣", "pxe": "⇄", "jobs": "▶",
-    "machines": "◫", "drivers": "⚙", "tasks": "≡", "logs": "▤", "settings": "⚒",
+    "overview": "◈", "images": "▣", "pxe": "⇄", "devices": "◫",
+    "drivers": "⚙", "tasks": "≡", "logs": "▤", "settings": "⚒",
 }
 
 # 后续阶段实现的模块页面：导航与占位内容统一维护
@@ -81,13 +83,9 @@ MODULE_PAGES = {
         "ProxyDHCP 开关（DRY-RUN 默认开启）", "TFTP 引导文件服务",
         "UEFI / Legacy 架构映射", "bootstrap.ipxe 动态生成", "PXE 请求实时日志",
     ]},
-    "jobs": {"title": "批量装机", "phase": "Phase 10", "features": [
-        "在线设备选择与白名单", "装机批次创建 / 开始 / 暂停 / 恢复 / 取消",
-        "并发控制与任务队列", "磁盘擦除授权与目标校验", "批次与单机进度",
-    ]},
-    "machines": {"title": "机器台账", "phase": "Phase 6", "features": [
-        "MAC / UUID / 主板 / CPU / 内存台账", "硬件清单与异常设备列表",
-        "设备详情页", "重新采集", "删除设备记录",
+    "devices": {"title": "设备管理", "phase": "快速装机", "features": [
+        "网段扫描发现设备", "PXE 被动发现", "设备列表与详情",
+        "勾选设备一键装机", "无人值守开关与固定 IP",
     ]},
     "drivers": {"title": "驱动中心", "phase": "Phase 7-9", "features": [
         "驱动包导入与在线搜索", "INF 硬件 ID 解析与索引",
@@ -185,14 +183,6 @@ def page_images(request: Request):
         _base_context(request, "images", page=MODULE_PAGES["images"]))
 
 
-@app.get("/jobs")
-def page_jobs(request: Request):
-    """批量装机页：批次创建 / 启停 / 进度跟踪。"""
-    return templates.TemplateResponse(
-        request, "jobs.html",
-        _base_context(request, "jobs", page=MODULE_PAGES["jobs"]))
-
-
 @app.get("/tasks")
 def page_tasks(request: Request):
     """任务中心页：任务列表 / 筛选 / 重试。"""
@@ -225,12 +215,12 @@ def page_drivers(request: Request):
         _base_context(request, "drivers", page=MODULE_PAGES["drivers"]))
 
 
-@app.get("/machines")
-def page_machines(request: Request):
-    """机器台账页：列表 / 详情 / 删除 / 重新采集。"""
+@app.get("/devices")
+def page_devices(request: Request):
+    """设备管理页：网段扫描 / PXE 发现 / 设备列表 / 快速装机。"""
     return templates.TemplateResponse(
-        request, "machines.html",
-        _base_context(request, "machines", page=MODULE_PAGES["machines"]))
+        request, "devices.html",
+        _base_context(request, "devices", page=MODULE_PAGES["devices"]))
 
 
 @app.get("/pxe")

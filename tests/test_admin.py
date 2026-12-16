@@ -87,7 +87,7 @@ def test_audit_query():
 def test_settings_endpoints():
     settings = client.get("/api/v1/settings").json()
     assert settings["version"]
-    assert settings["dry_run"] is True  # 默认开启
+    assert settings["dry_run"] is False  # 快速装机流程默认正式应答
     assert Path(settings["data_dir"]).exists()
     assert isinstance(settings["payload"], list)
 

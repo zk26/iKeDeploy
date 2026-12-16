@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">网段扫描
+    <input id="scan-subnet" class="input input-sm" style="max-width:240px"
+           placeholder="如 192.168.110.0/24">
+    <button class="btn" onclick="scanSubnet()" id="btn-scan">扫描设备</button>
+    <span id="scan-status" class="small placeholder-tip"></span>
+  </div>
+  <div class="panel-body" id="scan-result-wrap" style="display:none">
+    <table class="data-table">
+      <thead><tr><th style="width:36px"><input type="checkbox" id="scan-check-all"
+        onchange="toggleScanCheckAll(this)"></th>
+        <th>IP</th><th>MAC</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody id="scan-rows"></tbody>
+    </table>
+    <div style="margin-top:10px">
+      <button class="btn" onclick="registerSelected()">登记选中设备</button>
+      <span class="placeholder-tip small">扫描基于 ARP，仅限与服务器同网段；登记后即可勾选装机。</span>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">PXE 引导发现
+    <button class="btn btn-plain" onclick="loadPxeDiscovered()">刷新</button>
+    <span class="placeholder-tip small">按过 PXE 启动（如重启选网络启动）的机器会出现在这里</span>
+  </div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr><th>MAC</th><th>架构</th><th>最近引导请求</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody id="pxe-disc-rows"><tr><td colspan="5" class="placeholder-tip">暂无发现</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    设备列表
+    <input id="machine-search" class="input input-sm" placeholder="搜索主机名 / MAC / 主板型号" onkeydown="if(event.key==='Enter')loadMachines()">
+    <select id="machine-stage" class="input input-sm" onchange="loadMachines()">
+      <option value="">全部状态</option>
+      <option value="registered">已登记</option>
+      <option value="online">在线</option>
+      <option value="deploying">部署中</option>
+      <option value="driver_problem">驱动异常</option>
+      <option value="finished">已完成</option>
+    </select>
+    <button class="btn" onclick="openDeployModal()">装 机</button>
+    <button class="btn btn-plain" onclick="batchRepair()">批量修复驱动</button>
+    <button class="btn btn-plain" onclick="loadMachines()">刷新</button>
+  </div>
+  <div class="panel-body">
+    <table class="data-table">
+      <thead><tr>
+        <th style="width:36px"><input type="checkbox" id="machine-check-all"
+          onchange="toggleMachineCheckAll(this)"></th>
+        <th>主机名</th><th>MAC</th><th>主板</th><th>CPU</th><th>内存</th>
+        <th>系统</th><th>固定 IP</th><th>异常设备</th><th>状态</th><th>最后在线</th><th>操作</th>
+      </tr></thead>
+      <tbody id="machine-rows"><tr><td colspan="12" class="placeholder-tip">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="machine-detail" class="modal-mask" style="display:none">
+  <div class="modal">
+    <div class="panel-head">设备详情 <button class="btn btn-plain" onclick="closeDetail()">关闭</button></div>
+    <div class="panel-body" id="machine-detail-body">加载中…</div>
+  </div>
+</div>
+
+<div id="machine-edit" class="modal-mask" style="display:none">
+  <div class="modal">
+    <div class="panel-head">
+      编辑固定 IP
+      <button class="btn btn-plain" onclick="closeEdit()">关闭</button>
+    </div>
+    <div class="panel-body">
+      <p class="placeholder-tip">留空固定 IP 表示恢复 DHCP；设置固定 IP 时子网掩码必填，将在系统首次登录后自动生效。</p>
+      <div class="kv" style="margin-bottom:8px"><span>设备</span><b id="edit-machine-name">-</b></div>
+      <div class="kv"><span>固定 IP</span><input id="edit-static-ip" class="input" placeholder="如 192.168.110.101"></div>
+      <div class="kv"><span>子网掩码</span><input id="edit-static-netmask" class="input" placeholder="如 255.255.255.0"></div>
+      <div class="kv"><span>默认网关</span><input id="edit-static-gateway" class="input" placeholder="可选，如 192.168.110.1"></div>
+      <div class="kv"><span>DNS</span><input id="edit-static-dns" class="input" placeholder="可选，如 223.5.5.5"></div>
+      <div style="margin-top:12px">
+        <button class="btn" onclick="saveFixedIp()">保存</button>
+        <button class="btn btn-plain" onclick="clearFixedIp()">清除固定 IP（恢复 DHCP）</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="deploy-modal" class="modal-mask" style="display:none">
+  <div class="modal">
+    <div class="panel-head">
+      开始装机
+      <button class="btn btn-plain" onclick="closeDeployModal()">关闭</button>
+    </div>
+    <div class="panel-body">
+      <div class="kv" style="margin-bottom:8px"><span>已选设备</span><b id="deploy-machine-count">0 台</b></div>
+      <div class="kv"><span>安装镜像</span>
+        <select id="deploy-image" class="input" style="max-width:360px"></select>
+      </div>
+      <div class="kv"><span>无人值守安装</span>
+        <label><input type="checkbox" id="deploy-unattended" checked>
+          开启后装完自动完成配置（推荐）；关闭则 OOBE 需手动设置</label>
+      </div>
+      <div class="kv"><span>主机名前缀</span>
+        <input id="deploy-hostname-prefix" class="input" style="max-width:240px"
+               placeholder="留空保持现有主机名；填写则按 前缀-MAC尾号 生成">
+      </div>
+      <div class="kv"><span>管理员密码</span>
+        <input id="deploy-password" class="input" style="max-width:240px"
+               placeholder="留空自动生成随机密码">
+      </div>
+      <p class="danger-text" style="margin-top:10px">
+        ⚠ 装机将重新分区并抹掉目标机器的系统盘，请确认数据已备份！
+        勾选的机器需重启并从网络（PXE）启动，即可自动进入装机流程。
+      </p>
+      <div style="margin-top:12px">
+        <button class="btn danger" onclick="startQuickDeploy()">确认开始装机</button>
+        <button class="btn btn-plain" onclick="closeDeployModal()">取消</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/devices.js"></script>
+{% endblock %}

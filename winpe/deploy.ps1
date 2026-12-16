@@ -112,18 +112,24 @@ if ($LASTEXITCODE -ne 0) { Fatal "DISM Apply-Image 失败，退出码 $LASTEXITC
 Write-Log "镜像应用完成"
 
 # ---------- 7. unattend 与 Agent 预置 ----------
-Invoke-WebRequest -Uri "$BaseUrl/api/v1/deploy/unattend?mac=$Mac" `
-    -OutFile "W:\Windows\panther\unattend.xml" -UseBasicParsing -TimeoutSec 10
+# 无人值守关闭时跳过 unattend.xml：OOBE（语言/账户）由用户手动完成；
+# SetupComplete.cmd 是 Windows 原生钩子，无需 unattend 也会执行，Agent 照常预装
 $SetupScripts = "W:\Windows\Setup\Scripts"
 New-Item -ItemType Directory -Path $SetupScripts -Force | Out-Null
 Invoke-WebRequest -Uri "$BaseUrl/api/v1/deploy/firstboot/setupcomplete" `
     -OutFile "$SetupScripts\SetupComplete.cmd" -UseBasicParsing -TimeoutSec 10
 Invoke-WebRequest -Uri "$BaseUrl/api/v1/deploy/firstboot/install-agent" `
     -OutFile "$SetupScripts\Install-Agent.ps1" -UseBasicParsing -TimeoutSec 10
+if ($Task.unattended -eq $false) {
+    Write-Log "手动模式：跳过无人值守应答文件，系统装完后 OOBE 由用户手动完成"
+} else {
+    Invoke-WebRequest -Uri "$BaseUrl/api/v1/deploy/unattend?mac=$Mac" `
+        -OutFile "W:\Windows\panther\unattend.xml" -UseBasicParsing -TimeoutSec 10
+}
 # 服务端地址写入系统盘，供 Agent 首启使用
 @{ server_ip = $Config.server_ip; server_port = $Config.server_port; mac = $Mac } |
     ConvertTo-Json | Set-Content "W:\Windows\ikedeploy-agent.json" -Encoding UTF8
-Write-Log "unattend 与 Agent 预置完成"
+Write-Log "Agent 预置完成（无人值守：$([bool]($Task.unattended -ne $false))）"
 
 # ---------- 7.5 驱动注入（§9.3）：任务匹配的驱动包 → 解压 → DISM 注入目标系统 ----------
 $PackIndex = 0

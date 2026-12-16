@@ -154,6 +154,11 @@ CREATE TABLE IF NOT EXISTS jobs (
 
     destructive_authorized INTEGER DEFAULT 0,
 
+    -- 快速装机选项（设备页勾选装机时写入）
+    unattended INTEGER DEFAULT 1,
+    hostname_prefix TEXT,
+    custom_password TEXT,
+
     created_at TEXT,
     started_at TEXT,
     finished_at TEXT
@@ -237,6 +242,9 @@ class Database:
                          ("static_netmask", "TEXT"),
                          ("static_gateway", "TEXT"),
                          ("static_dns", "TEXT")],
+            "jobs": [("unattended", "INTEGER DEFAULT 1"),
+                     ("hostname_prefix", "TEXT"),
+                     ("custom_password", "TEXT")],
         }
         with self._write_lock:
             conn = self._connection()

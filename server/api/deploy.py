@@ -52,10 +52,13 @@ def deploy_task(mac: str = "") -> dict:
                 "reason": f"批次镜像不可用（{job['image_id']}），请检查镜像管理"}
 
     job_row = db.query_one(
-        "SELECT destructive_authorized, apply_mode FROM jobs WHERE id = ?",
-        (job["id"],))
-    # 临时凭据：本机已有则复用，否则生成
+        "SELECT destructive_authorized, apply_mode, unattended, custom_password "
+        "FROM jobs WHERE id = ?", (job["id"],))
+    # 临时凭据：本机已有则复用，否则生成；快速装机自定义密码优先
     password = _temp_credentials.setdefault(mac, unattend_mod.generate_password())
+    if job_row and job_row["custom_password"]:
+        password = job_row["custom_password"]
+        _temp_credentials[mac] = password
 
     task = {
         "authorized": True,
@@ -76,6 +79,9 @@ def deploy_task(mac: str = "") -> dict:
         },
         "firmware": "uefi",
         "pxe_dry_run": PXE_CONFIG["dry_run"],
+        # 无人值守开关：关闭时 WinPE 跳过 unattend，OOBE 由用户手动完成
+        # （Agent 经 SetupComplete.cmd 预装，回执与台账不受影响）
+        "unattended": bool(job_row["unattended"]) if job_row else True,
         "admin_password": password,
     }
     machine = db.query_one(

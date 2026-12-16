@@ -39,8 +39,8 @@ def test_overview_page():
 
 
 def test_module_pages_all_dedicated():
-    """Phase 10 后全部页面均为专页，不再有占位页。"""
-    for module in ("overview", "images", "pxe", "jobs", "machines",
+    """全部页面均为专页，不再有占位页（批量装机/台账已合并为设备管理）。"""
+    for module in ("overview", "images", "pxe", "devices",
                    "drivers", "tasks", "logs", "settings"):
         response = client.get(f"/{module}" if module != "overview" else "/")
         assert response.status_code == 200, module
@@ -60,22 +60,18 @@ def test_images_page_is_dedicated():
     assert "导入镜像" in response.text
 
 
-def test_machines_page_is_dedicated():
-    response = client.get("/machines")
+def test_devices_page_is_dedicated():
+    response = client.get("/devices")
     assert response.status_code == 200
+    assert "网段扫描" in response.text
     assert "设备列表" in response.text
+    assert "开始装机" in response.text
 
 
 def test_drivers_page_is_dedicated():
     response = client.get("/drivers")
     assert response.status_code == 200
     assert "导入驱动包" in response.text
-
-
-def test_jobs_page_is_dedicated():
-    response = client.get("/jobs")
-    assert response.status_code == 200
-    assert "创建装机批次" in response.text
 
 
 def test_unknown_module_falls_back():

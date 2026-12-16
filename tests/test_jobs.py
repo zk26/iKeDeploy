@@ -193,10 +193,10 @@ def test_jobs_api_and_page():
 
     assert client.post(f"/api/v1/jobs/{job['id']}/stop").json()["status"] == "stopped"
     assert client.delete(f"/api/v1/jobs/{job['id']}").json()["ok"]
-
+    # 批次页已并入设备管理（/devices），旧 /jobs 页面不再存在
     page = client.get("/jobs")
     assert page.status_code == 200
-    assert "创建装机批次" in page.text
+    assert "创建装机批次" not in page.text
 
 
 def test_deploy_ps1_has_driver_injection():
