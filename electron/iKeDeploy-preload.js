@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('ikedeploy', {
   updateCheck: () => ipcRenderer.invoke('ikedeploy:update-check'),
   updateChoice: choice => ipcRenderer.invoke('ikedeploy:update-choice', choice),
   updateCancel: () => ipcRenderer.invoke('ikedeploy:update-cancel'),
+  updateDismiss: () => ipcRenderer.invoke('ikedeploy:update-dismiss'),
   onUpdateState: callback => {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('ikedeploy:update-state', handler);

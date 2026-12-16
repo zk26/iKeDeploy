@@ -78,9 +78,16 @@ body {
   padding: 6px 14px; border-radius: 999px; cursor: pointer; font-size: 13px;
   transition: all .15s;
 }
+.update-chip { position: relative; }
 .update-chip:hover { border-color: var(--accent); }
 .update-chip.has-update { background: var(--run); border-color: var(--run); color: #fff; }
 .update-chip.busy { background: var(--panel); color: var(--text-sub); cursor: default; }
+/* 「暂不更新」提醒红点：版本号右上角 */
+.update-chip.has-dot::after {
+  content: ''; position: absolute; top: -4px; right: -4px;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--warn); border: 2px solid var(--panel);
+}
 .content { padding: 24px; }
 
 /* 统计卡片 */

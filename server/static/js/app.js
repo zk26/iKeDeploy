@@ -58,17 +58,18 @@ window.browseFor = async function (inputId, mode, title, filters) {
   }
 
   function renderProgress(state) {
-    const mask = ensureModal();
-    if (!state.busy) {
-      mask.style.display = 'none';
+    const status = state.status || '';
+    // 检查更新阶段不弹进度窗（右上角 chip 显示状态即可），只有下载/安装才弹
+    if (!state.busy || /检查更新/.test(status)) {
+      if (modal) modal.style.display = 'none';
       return;
     }
+    const mask = ensureModal();
     mask.style.display = 'flex';
     const text = mask.querySelector('#update-progress-text');
     const bar = mask.querySelector('#update-progress-bar');
     const percent = mask.querySelector('#update-progress-percent');
     const cancel = mask.querySelector('#update-progress-cancel');
-    const status = state.status || '处理中…';
     text.textContent = status;
 
     if (typeof state.progress === 'number') {
@@ -93,6 +94,8 @@ window.browseFor = async function (inputId, mode, title, filters) {
   function render(state) {
     chip.classList.toggle('busy', !!state.busy);
     chip.classList.toggle('has-update', !!state.offer);
+    // 「暂不更新」后红点提醒：版本号右上角小红圆点
+    chip.classList.toggle('has-dot', !!state.dismissed);
     chip.textContent = state.offer ? ('新版本 v' + state.offer.version + ' · 点击更新')
       : (state.busy ? (state.status || '处理中…') : ('v' + (state.appVersion || window.__APP__.version)));
     chip.title = state.offer ? ('发现新版本 v' + state.offer.version + '，点击立即更新')
@@ -112,6 +115,10 @@ window.browseFor = async function (inputId, mode, title, filters) {
       if (confirm('发现新版本 v' + state.offer.version + '，是否立即下载并安装？（来源：' +
           state.offer.source + '）' + notes)) {
         await api.updateChoice('now');
+      } else {
+        // 手动检查时选择暂不更新 → 同样挂红点
+        const latest = await api.updateDismiss();
+        if (latest) render(latest);
       }
       return;
     }

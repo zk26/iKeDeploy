@@ -165,9 +165,16 @@ function waitForServer(timeoutMs) {
 let updater = null;
 let updateState = { status: '', offer: null, busy: false };
 let lastOffer = null;
+/* 用户对某版本选择「暂不更新」后记录版本号：右上角版本号挂红点，不再重复弹窗；
+   出现更新的版本号时重新弹窗提醒 */
+let dismissedVersion = null;
 
 function readAppVersion() {
   return app.getVersion();
+}
+
+function currentDismissed() {
+  return !updateState.busy && !!lastOffer && dismissedVersion === lastOffer.version;
 }
 
 function setUpdateState(state) {
@@ -175,28 +182,53 @@ function setUpdateState(state) {
   // 从状态文字解析下载百分比，供前端进度条使用（无百分比表示进度未知）
   const match = /(\d+)%/.exec(String(updateState.status || ''));
   updateState.progress = match ? Number(match[1]) : null;
+  updateState.dismissed = currentDismissed();
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('ikedeploy:update-state', { ...updateState, appVersion: readAppVersion() });
   }
 }
 
-function checkForUpdates() {
-  if (!updater || updateState.busy) return Promise.resolve(updateState);
+async function checkForUpdates() {
+  if (!updater || updateState.busy) return updateState;
   setUpdateState({ status: '正在检查更新…', busy: true, offer: null });
-  return updater.check().then(offer => {
-    if (offer) { lastOffer = offer; }
+  try {
+    const offer = await updater.check();
+    if (offer) lastOffer = offer;
     setUpdateState({
       status: offer ? '发现新版本 v' + offer.version : '已是最新版本 v' + readAppVersion(),
       offer, busy: false
     });
+    // 启动自动检查 / 手动检查发现新版本：弹窗提醒（用户「暂不更新」过的版本不再打扰）
+    if (offer && dismissedVersion !== offer.version &&
+        mainWindow && !mainWindow.isDestroyed()) {
+      const { response } = await dialog.showMessageBox(mainWindow, {
+        type: 'info',
+        title: 'iKeDeploy 更新',
+        message: '发现新版本 v' + offer.version,
+        detail: '当前版本 v' + readAppVersion() + '，是否立即更新？\n'
+          + '下载安装约需 1-2 分钟，期间软件会自动关闭并重新启动。\n'
+          + '选择「暂不更新」后，右上角版本号会显示红点提醒。',
+        buttons: ['立即更新', '暂不更新'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+      });
+      if (response === 0) {
+        installUpdate();
+      } else {
+        dismissedVersion = offer.version;
+        setUpdateState({});
+      }
+    }
     return updateState;
-  }).catch(error => {
+  } catch (error) {
     setUpdateState({ status: error.message, busy: false });
     return updateState;
-  });
+  }
 }
 
 async function installUpdate() {
+  dismissedVersion = null; // 用户选择了更新，红点提示清除
   setUpdateState({ busy: true, status: '正在下载更新…' });
   let downloaded;
   let keep = false;
@@ -263,6 +295,13 @@ function registerUpdateIpc() {
     if (choice === 'now' && updateState.offer) void installUpdate();
   });
   ipcMain.handle('ikedeploy:update-cancel', event => trusted(event) ? !!(updater && updater.cancelDownload()) : false);
+  ipcMain.handle('ikedeploy:update-dismiss', event => {
+    if (!trusted(event)) return null;
+    // 用户在手动检查弹窗选择「暂不更新」：记录版本号 → 红点提示
+    if (lastOffer) dismissedVersion = lastOffer.version;
+    setUpdateState({});
+    return { ...updateState, appVersion: readAppVersion() };
+  });
 }
 
 function registerAppIpc() {
