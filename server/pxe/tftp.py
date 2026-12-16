@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from server.pxe.subnets import ip_allowed
+
 log = logging.getLogger("ikedeploy.pxe.tftp")
 
 OP_RRQ = 1
@@ -40,12 +42,14 @@ class TftpService:
     """UDP 69 上的 TFTP 读服务（仅 RRQ，不支持写入）。"""
 
     def __init__(self, root_dir: Path, port: int = 69, bind_host: str = "0.0.0.0",
-                 dynamic_files: Optional[dict] = None):
+                 dynamic_files: Optional[dict] = None, allowed_subnets=None):
         self.root_dir = Path(root_dir)
         self.port = port
         self.bind_host = bind_host
         # 动态文件（如 bootstrap.ipxe 由 bootmenu 生成）：name → callable() -> bytes
         self.dynamic_files = dynamic_files or {}
+        # 网段白名单（ipaddress.IPv4Network 列表）；空 = 不限制
+        self.allowed_subnets = list(allowed_subnets or [])
         self._transport: Optional[asyncio.DatagramTransport] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self.events: deque = deque(maxlen=200)
@@ -88,6 +92,11 @@ class TftpService:
         return candidate if candidate.is_file() else None
 
     async def handle_datagram(self, data: bytes, addr) -> None:
+        # 网段白名单：来源不在白名单内的 TFTP 请求直接拒绝
+        if not ip_allowed(addr[0], self.allowed_subnets):
+            self.record("subnet_rejected",
+                        detail=f"来源 {addr[0]} 不在网段白名单内，拒绝 TFTP 请求")
+            return
         if len(data) < 4:
             return
         opcode = struct.unpack("!H", data[:2])[0]

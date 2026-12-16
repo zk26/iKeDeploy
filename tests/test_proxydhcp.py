@@ -10,6 +10,7 @@ from server.pxe.architecture import (  # noqa: E402
     architecture_name, boot_file_for, build_proxy_reply,
 )
 from server.pxe.proxydhcp import ProxyDhcpService  # noqa: E402
+from server.pxe.subnets import parse_subnets  # noqa: E402
 
 
 def make_discover(mac=b"\xaa\xbb\xcc\xdd\xee\x01", pxe=True, arch=0x0009,
@@ -121,3 +122,36 @@ def test_malformed_packet_safe():
     service.handle_datagram(b"\x01\x02\x03", ("1.2.3.4", 68))
     service.handle_datagram(b"\x00" * 300, ("1.2.3.4", 68))
     assert fake.sent == []
+
+
+def test_subnet_whitelist_rejects_outside():
+    """白名单网段外的装机请求：不发送应答，记录拒绝事件。"""
+    service = ProxyDhcpService(server_ip="192.168.50.10", dry_run=False,
+                               allowed_subnets=parse_subnets(["192.168.110.0/24"]))
+    fake = FakeTransport()
+    service._transport = fake
+    service.handle_datagram(make_discover(), ("192.168.50.100", 68))
+    assert fake.sent == []
+    events = [e["event"] for e in service.events]
+    assert "subnet_rejected" in events
+
+
+def test_subnet_whitelist_allows_inside():
+    """白名单网段内的装机请求正常应答。"""
+    service = ProxyDhcpService(server_ip="192.168.50.10", dry_run=False,
+                               allowed_subnets=parse_subnets(["192.168.110.0/24"]))
+    fake = FakeTransport()
+    service._transport = fake
+    service.handle_datagram(make_discover(), ("192.168.110.55", 68))
+    assert len(fake.sent) == 1
+    assert [e["event"] for e in service.events].count("pxe_reply_sent") == 1
+
+
+def test_subnet_empty_whitelist_allows_all():
+    """白名单为空（默认）= 不限制，任何网段都可应答。"""
+    service = ProxyDhcpService(server_ip="192.168.50.10", dry_run=False,
+                               allowed_subnets=parse_subnets([]))
+    fake = FakeTransport()
+    service._transport = fake
+    service.handle_datagram(make_discover(), ("10.99.1.2", 68))
+    assert len(fake.sent) == 1

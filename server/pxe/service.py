@@ -12,6 +12,7 @@ import logging
 from server.config import PXE_CONFIG, SERVER_CONFIG, PAYLOAD_DIR
 from server.pxe import bootmenu
 from server.pxe.proxydhcp import ProxyDhcpService
+from server.pxe.subnets import parse_subnets
 from server.pxe.tftp import TftpService
 
 log = logging.getLogger("ikedeploy.pxe")
@@ -30,6 +31,7 @@ class PxeManager:
         return {
             "enabled": self.running,
             "dry_run": PXE_CONFIG["dry_run"],
+            "allowed_subnets": PXE_CONFIG.get("allowed_subnets", []),
             "server_ip": SERVER_CONFIG.get("server_ip") or "127.0.0.1",
             "port": SERVER_CONFIG["port"],
             "proxydhcp_port": PXE_CONFIG["proxydhcp_port"],
@@ -68,16 +70,19 @@ class PxeManager:
             return
         server_ip = SERVER_CONFIG.get("server_ip") or "127.0.0.1"
         loop = asyncio.get_running_loop()
+        subnets = parse_subnets(PXE_CONFIG.get("allowed_subnets"))
 
         self.proxydhcp = ProxyDhcpService(
             server_ip=server_ip,
             port=PXE_CONFIG["proxydhcp_port"],
             dry_run=PXE_CONFIG["dry_run"],
+            allowed_subnets=subnets,
         )
         self.tftp = TftpService(
             root_dir=PAYLOAD_DIR / "tftp",
             port=PXE_CONFIG["tftp_port"],
             dynamic_files={"bootstrap.ipxe": bootmenu.static_bootstrap},
+            allowed_subnets=subnets,
         )
         try:
             await self.proxydhcp.start()

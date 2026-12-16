@@ -56,6 +56,7 @@ PXE_CONFIG = {
     "tftp_port": 69,
     "proxydhcp_port": 67,
     "proxy_port": 4011,
+    "allowed_subnets": [],    # 网段白名单（空 = 不限制）；启动后由 DIR_CONFIG 覆盖
 }
 
 
@@ -70,6 +71,41 @@ def set_dry_run(enabled: bool) -> None:
             pxe_manager.tftp.dry_run = bool(enabled)
     except Exception:  # 服务未启动时忽略
         pass
+
+
+def set_allowed_subnets(values) -> list:
+    """设置 PXE 网段白名单（空 = 不限制）：校验 → 同步运行中服务 → 持久化。
+
+    非法网段抛 ValueError；返回归一化后的网段字符串列表。
+    """
+    import json
+    from server.pxe.subnets import parse_subnets
+    networks = parse_subnets(values)
+    normalized = [str(net) for net in networks]
+    PXE_CONFIG["allowed_subnets"] = normalized
+    try:
+        from server.pxe.service import pxe_manager
+        if pxe_manager.proxydhcp:
+            pxe_manager.proxydhcp.allowed_subnets = networks
+        if pxe_manager.tftp:
+            pxe_manager.tftp.allowed_subnets = networks
+    except Exception:  # 服务未启动时忽略
+        pass
+    # 持久化到 data-config.json，重启后仍生效
+    config_file = DATA_DIR / "data-config.json"
+    config = {}
+    if config_file.exists():
+        try:
+            config = json.loads(config_file.read_text(encoding="utf-8"))
+        except Exception:
+            config = {}
+    if normalized:
+        config["allowed_subnets"] = normalized
+    else:
+        config.pop("allowed_subnets", None)
+    config_file.write_text(json.dumps(config, ensure_ascii=False, indent=2),
+                           encoding="utf-8")
+    return normalized
 
 DEPLOY_CONFIG = {
     "max_concurrent": 10,
@@ -118,6 +154,9 @@ def _load_dir_config() -> dict:
 
 
 DIR_CONFIG = _load_dir_config()
+
+# PXE 网段白名单：data-config.json 持久化覆盖（set_allowed_subnets 写入）
+PXE_CONFIG["allowed_subnets"] = list(DIR_CONFIG.get("allowed_subnets") or [])
 
 DATABASE_PATH = storage_path("database")
 

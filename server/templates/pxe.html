@@ -13,7 +13,18 @@
     <div class="kv"><span>DRY-RUN 安全模式</span>
       <button id="btn-dryrun" class="btn" onclick="toggleDryRun()">-</button>
     </div>
+    <div class="kv"><span>网段白名单</span>
+      <span style="display:flex; gap:8px; align-items:center;">
+        <input id="pxe-subnets" class="input" style="max-width:360px"
+               placeholder="如 192.168.110.0/24，多个用逗号分隔；留空不限制">
+        <button class="btn" onclick="saveSubnets()">保存</button>
+      </span>
+    </div>
     <p class="placeholder-tip" style="margin-top:10px">
+      网段白名单：设置后 ProxyDHCP / TFTP 只应答白名单网段（如指定网点）的装机请求，
+      其他网段直接拒绝并记入日志；留空表示应答所有网段。保存后立即生效，无需重启服务。
+    </p>
+    <p class="placeholder-tip" style="margin-top:4px">
       ProxyDHCP 只提供 PXE 引导信息，不分配 IP 地址。DRY-RUN 开启时仅记录日志不发送应答；
       关闭前请先在隔离网络验证与现有 DHCP 的兼容性。
     </p>

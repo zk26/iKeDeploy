@@ -18,6 +18,12 @@
     dryBtn.textContent = dryRun ? 'DRY-RUN 已开启（点击关闭）' : 'DRY-RUN 已关闭（点击开启）';
     dryBtn.classList.toggle('danger', !dryRun);
 
+    // 网段白名单：输入中不打扰用户，失焦状态下跟随服务端状态
+    const subnetsInput = document.getElementById('pxe-subnets');
+    if (subnetsInput && document.activeElement !== subnetsInput) {
+      subnetsInput.value = (s.allowed_subnets || []).join(', ');
+    }
+
     const list = document.getElementById('pxe-events');
     if (!s.events.length) {
       list.innerHTML = '<p class="placeholder-tip">暂无事件</p>';
@@ -53,6 +59,21 @@
       body: JSON.stringify({ dry_run: !dryRun })
     });
     if (r.ok) render(await r.json());
+  };
+
+  window.saveSubnets = async function () {
+    const input = document.getElementById('pxe-subnets');
+    const subnets = input.value.split(/[,，\s]+/).map(x => x.trim()).filter(Boolean);
+    const r = await fetch('/api/v1/pxe/subnets', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subnets })
+    });
+    if (r.ok) {
+      render(await r.json());
+      alert(subnets.length ? '网段白名单已保存并即时生效' : '已清除网段白名单（应答所有网段）');
+    } else {
+      alert('保存失败：' + (await r.json()).detail);
+    }
   };
 
   async function refreshBootFiles() {

@@ -105,6 +105,12 @@ Phase 10 完成（统一管理与收尾：概览/任务/日志/设置四页真�
   wimboot 下载（单文件失败不中断，提示手动补）；④ADK 安装退出码 3010/1641（成功需重启）不再误判为失败。
   ADK fwlink 直链、iPXE v2.0.0 ipxeboot.tar.gz（含 undionly.kpxe/ipxe.efi/i386/ipxe.efi 路径）、
   wimboot v2.9.0 下载源均已逐一验证有效
+- PXE 网段白名单（2026-12-16）：PXE 页可配置允许装机的网段（CIDR 或单 IP，逗号分隔），
+  ProxyDHCP/TFTP 按来源 IP 过滤，白名单外请求拒绝并记 subnet_rejected 日志；留空不限制（默认）；
+  保存即时生效并持久化到 data-config.json（server/pxe/subnets.py 解析匹配 + POST /api/v1/pxe/subnets）
+- 发布链修复（2026-12-16）：CI electron-builder 改用 --publish never（缺 GH_TOKEN 导致 v0.1.0/v0.1.1
+  首次构建均失败，GitHub Release 从未生成）；v0.1.1 起发布成功：Release 资产 + updates/latest.json
+  均由 CI 自动生成提交 main；PXE 启停回写 PXE_CONFIG[enabled]（概览页/健康检查此前永远显示"关闭"）
 - 真机部署链（PXE→WinPE→DISM→BCDBoot→OOBE→Agent）未实测，需要 ADK、iPXE、wimboot、官方 ISO 与学生机
 - 测试统一使用 tests/conftest.py 设定的临时数据目录，勿在测试文件内再设置 IKEDEPLOY_DATA_DIR
 - 图标待用户提供 logo 后替换（当前为 Electron 默认图标 + 内置字符占位 logo）

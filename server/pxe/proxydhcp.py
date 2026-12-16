@@ -17,6 +17,7 @@ from server.pxe.architecture import (
     DHCP_DISCOVER, DHCP_OFFER, DHCP_REQUEST, DHCP_ACK,
     DhcpPacket, architecture_name, boot_file_for, build_proxy_reply,
 )
+from server.pxe.subnets import ip_allowed
 
 log = logging.getLogger("ikedeploy.pxe.proxydhcp")
 
@@ -25,11 +26,13 @@ class ProxyDhcpService:
     """UDP 67（可选 4011）上的 ProxyDHCP 应答协程服务。"""
 
     def __init__(self, server_ip: str, port: int = 67, dry_run: bool = True,
-                 bind_host: str = "0.0.0.0"):
+                 bind_host: str = "0.0.0.0", allowed_subnets=None):
         self.server_ip = server_ip
         self.port = port
         self.dry_run = dry_run
         self.bind_host = bind_host
+        # 网段白名单（ipaddress.IPv4Network 列表）；空 = 不限制
+        self.allowed_subnets = list(allowed_subnets or [])
         self._transport: Optional[asyncio.DatagramTransport] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         # 有界事件队列，供控制台 PXE 实时日志拉取
@@ -84,6 +87,12 @@ class ProxyDhcpService:
 
         message_type = packet.message_type
         if message_type not in (DHCP_DISCOVER, DHCP_REQUEST):
+            return
+
+        # 网段白名单：来源不在白名单内的装机请求直接忽略（只记日志不应答）
+        if not ip_allowed(addr[0], self.allowed_subnets):
+            self.record("subnet_rejected", mac=packet.mac,
+                        detail=f"来源 {addr[0]} 不在网段白名单内，忽略装机请求")
             return
 
         arch = packet.arch
