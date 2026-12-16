@@ -105,6 +105,10 @@ Phase 10 完成（统一管理与收尾：概览/任务/日志/设置四页真�
   wimboot 下载（单文件失败不中断，提示手动补）；④ADK 安装退出码 3010/1641（成功需重启）不再误判为失败。
   ADK fwlink 直链、iPXE v2.0.0 ipxeboot.tar.gz（含 undionly.kpxe/ipxe.efi/i386/ipxe.efi 路径）、
   wimboot v2.9.0 下载源均已逐一验证有效
+- 更新体验修复（2026-12-16）：此前升级只在小版本号 chip 里显示状态、下载完直接静默退出安装，
+  用户误以为没点到更新。现改为：①下载中弹出明显的进度窗口（标题 + 进度条 + 百分比 + 取消下载）；
+  ②下载完成弹「更新包已下载完成」确认框，点「立即安装」才关闭软件并静默安装，约 1 分钟后自动启动新版本；
+  ③主进程 setUpdateState 解析百分比供前端进度条（state.progress）；④安装阶段不可取消、按钮自动隐藏
 - PXE 网段白名单（2026-12-16）：PXE 页可配置允许装机的网段（CIDR 或单 IP，逗号分隔），
   ProxyDHCP/TFTP 按来源 IP 过滤，白名单外请求拒绝并记 subnet_rejected 日志；留空不限制（默认）；
   保存即时生效并持久化到 data-config.json（server/pxe/subnets.py 解析匹配 + POST /api/v1/pxe/subnets）

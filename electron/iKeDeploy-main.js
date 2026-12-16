@@ -172,6 +172,9 @@ function readAppVersion() {
 
 function setUpdateState(state) {
   updateState = { ...updateState, ...state };
+  // 从状态文字解析下载百分比，供前端进度条使用（无百分比表示进度未知）
+  const match = /(\d+)%/.exec(String(updateState.status || ''));
+  updateState.progress = match ? Number(match[1]) : null;
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('ikedeploy:update-state', { ...updateState, appVersion: readAppVersion() });
   }
@@ -200,7 +203,30 @@ async function installUpdate() {
   try {
     downloaded = await updater.download();
     if (!mainWindow || mainWindow.isDestroyed()) return;
-    setUpdateState({ status: '正在启动安装程序…' });
+    // 安装前明确提示：软件即将关闭并静默安装，避免用户误以为没反应
+    setUpdateState({ status: '更新包已下载完成' });
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: 'info',
+      title: 'iKeDeploy 更新',
+      message: '更新包已下载完成',
+      detail: '点击「立即安装」后软件将自动关闭并安装更新（约 1 分钟），'
+        + '安装完成后会自动启动新版本，期间请不要关闭电脑。',
+      buttons: ['立即安装', '稍后'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+    if (response !== 0) {
+      setUpdateState({
+        status: '更新包已下载完成，稍后可重新点击版本号更新',
+        busy: false,
+        offer: lastOffer,
+      });
+      return;
+    }
+    setUpdateState({ status: '正在启动安装程序，软件即将关闭…' });
+    // 给界面留出渲染提示文字的时间
+    await new Promise(resolve => setTimeout(resolve, 800));
     const args = ['--updated', '--force-run', '/S', '/D=' + path.dirname(process.execPath)];
     const installer = spawn(downloaded.file, args, { detached: true, stdio: 'ignore', windowsHide: true });
     await new Promise((resolve, reject) => {
