@@ -24,11 +24,18 @@
     if (rangesDirty) return; // 用户正在编辑，轮询不打扰
     const wrap = document.getElementById('nc-range-rows');
     if (!wrap) return;
+    // 输入框持有焦点时跳过重绘：轮询每 3 秒重建 DOM 会打断点击/输入（点不到、输不进）
+    if (wrap.contains(document.activeElement)) return;
     const list = (ranges && ranges.length) ? ranges : (suggested ? [suggested] : []);
     wrap.innerHTML = list.length
       ? list.map(r => rangeRowHtml(r.start, r.end)).join('')
       : rangeRowHtml('', '');
   }
+
+  // 用户在任一范围输入框敲过字后视为"编辑中"，即使焦点离开也不再重绘（避免覆盖未保存内容），保存成功后才恢复
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.closest && e.target.closest('#nc-range-rows')) rangesDirty = true;
+  });
 
   function render(s) {
     enabled = s.enabled;
@@ -90,6 +97,7 @@
   };
 
   window.ncRemoveRangeRow = function (btn) {
+    rangesDirty = true; // 删除行也视为编辑中，防止轮询重绘把删掉的行加回来
     const row = btn.closest('.nc-range-row');
     const wrap = document.getElementById('nc-range-rows');
     if (row) row.remove();
