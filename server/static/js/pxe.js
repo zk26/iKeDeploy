@@ -25,7 +25,13 @@
   async function refresh() {
     try {
       const r = await fetch('/api/v1/pxe/status');
-      if (r.ok) renderEvents(await r.json());
+      if (r.ok) {
+        const s = await r.json();
+        renderEvents(s);
+        // DRY-RUN 开启期间顶部警示常驻：避免"有日志没应答"被误认为服务故障
+        const banner = document.getElementById('dryrun-banner');
+        if (banner) banner.style.display = (s.enabled && s.dry_run) ? 'flex' : 'none';
+      }
     } catch (e) { /* 网络抖动时保留旧状态 */ }
   }
 

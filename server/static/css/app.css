@@ -227,6 +227,14 @@ body {
   color: var(--accent); text-align: center; white-space: nowrap;
 }
 
+/* DRY-RUN 安全模式警示条：开启期间显示，避免"有日志没应答"被误认为服务故障 */
+.warn-banner {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: #fef3cd; border: 1px solid #f0c67e; color: #8a5b00;
+  padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 12px;
+}
+.warn-banner b { color: #c0392b; }
+
 /* 响应式 */
 @media (max-width: 1200px) {
   .stat-grid { grid-template-columns: repeat(3, 1fr); }

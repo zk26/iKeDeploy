@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 {% block content %}
+<div id="dryrun-banner" class="warn-banner" style="display:none">
+  <span><b>DRY-RUN 安全模式开启中</b>：PXE 只记录日志、不会应答装机请求，学生机会一直停在「Start PXE over IPv4」。</span>
+  <span>请到「系统概览 → 网络服务控制」关闭 DRY-RUN 后才会正式应答</span>
+</div>
 <div class="panel">
   <div class="panel-head">架构映射（Option 93 → 引导文件）</div>
   <div class="panel-body">

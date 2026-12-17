@@ -61,6 +61,9 @@
       dryBadge.textContent = dryRun ? '默认安全模式' : '正式应答';
       dryBadge.className = dryRun ? 'badge ok' : 'badge warn';
     }
+    // DRY-RUN 开启期间警示条常驻（含一键关闭按钮），避免"不应答"被误认为服务故障
+    const banner = document.getElementById('nc-dryrun-banner');
+    if (banner) banner.style.display = (enabled && dryRun) ? 'flex' : 'none';
     renderRangeRows(s.answer_ranges, s.suggested_range);
   }
 

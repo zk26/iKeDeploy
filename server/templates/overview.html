@@ -57,6 +57,10 @@
 <div class="panel">
   <div class="panel-head">网络服务控制</div>
   <div class="panel-body">
+    <div id="nc-dryrun-banner" class="warn-banner" style="display:none">
+      <span><b>DRY-RUN 安全模式开启中</b>：PXE 只记录日志、不会应答装机请求，学生机会一直停在「Start PXE over IPv4」。</span>
+      <button class="btn" onclick="ncToggleDryRun()">立即关闭，正式应答</button>
+    </div>
     <div class="kv"><span>PXE 服务</span>
       <button id="nc-btn-pxe" class="btn" onclick="ncTogglePxe()">-</button>
     </div>
