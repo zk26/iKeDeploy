@@ -1,15 +1,15 @@
 {
-  "version": "1.0.2",
-  "tag_name": "v1.0.2",
-  "notes": "iKeDeploy v1.0.2 发布",
+  "version": "1.0.3",
+  "tag_name": "v1.0.3",
+  "notes": "iKeDeploy v1.0.3 发布",
   "assets": [
     {
-      "name": "iKedeploy-1.0.2-setup.exe",
+      "name": "iKedeploy-1.0.3-setup.exe",
       "urls": [
-        "https://github.com/zk26/iKeDeploy/releases/download/v1.0.2/iKedeploy-1.0.2-setup.exe",
-        "https://gitee.com/ikee002/iKeDeploy/releases/download/v1.0.2/iKedeploy-1.0.2-setup.exe"
+        "https://github.com/zk26/iKeDeploy/releases/download/v1.0.3/iKedeploy-1.0.3-setup.exe",
+        "https://gitee.com/ikee002/iKeDeploy/releases/download/v1.0.3/iKedeploy-1.0.3-setup.exe"
       ],
-      "sha256": "7fce22f32c9e1a37525541a1e620fbd2432e6c420187a70f222a07e2f271e6a0"
+      "sha256": "66993f902b456247388c17b1804beb3feea4294a5afd293baa63aacb5ae0b1b2"
     }
   ]
 }
