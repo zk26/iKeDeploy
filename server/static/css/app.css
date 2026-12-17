@@ -246,20 +246,13 @@ body {
 .about-links a { color: var(--accent); text-decoration: none; }
 .about-links a:hover { text-decoration: underline; }
 .about-sponsor { display: flex; flex-direction: column; align-items: center; }
-/* 赞赏卡片：白底圆角 + 金色弧形底栏，样式对齐作者赞赏码卡片 */
-.sponsor-card {
-  width: 300px; max-width: 100%; background: #fff;
-  border: 1px solid #e8e8e8; border-radius: 16px;
-  box-shadow: 0 6px 20px rgba(0,0,0,.07); overflow: hidden;
-  text-align: center;
+/* 赞赏码：直接展示作者赞赏码卡片图（图内已含文案与金色底栏），不宜再包一层 */
+.sponsor-qr {
+  width: 190px; display: block; margin-top: 6px;
+  border-radius: 12px; border: 1px solid var(--line);
 }
-.sponsor-qr { width: 220px; height: 220px; margin: 26px auto 4px; display: block; }
-.sponsor-quote { font-size: 16px; color: #1f2937; margin: 14px 0 26px; }
-.sponsor-foot {
-  background: #d9a521; color: #fff; font-size: 15px; letter-spacing: 2px;
-  padding: 16px 10px 22px;
-  border-radius: 50% 50% 0 0 / 26px 26px 0 0;
-}
+/* 两卡片布局：横排铺满整行 */
+.panel-grid-2 { grid-template-columns: repeat(2, 1fr); }
 .kv a { color: var(--accent); text-decoration: none; }
 .kv a:hover { text-decoration: underline; }
 
