@@ -12,7 +12,7 @@ import asyncio
 import logging
 import struct
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
@@ -56,7 +56,7 @@ class TftpService:
 
     def record(self, event: str, detail: str = "") -> None:
         self.events.append({
-            "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "time": datetime.now().astimezone().isoformat(timespec="seconds"),
             "event": event, "detail": detail,
         })
         log.info("%s %s", event, detail)

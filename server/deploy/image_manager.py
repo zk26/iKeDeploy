@@ -23,7 +23,7 @@ import uuid
 from pathlib import Path
 
 from server.config import PAYLOAD_DIR
-from server.db import db, utcnow
+from server.db import db, now_ts
 
 log = logging.getLogger("ikedeploy.images")
 
@@ -188,7 +188,7 @@ def start_import(source_path: str, image_index: int = 0) -> dict:
         """INSERT INTO images (id, name, source_type, source_path, image_index,
                status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (image_id, record["name"], record["source_type"], record["source_path"],
-         image_index, "importing", utcnow()),
+         image_index, "importing", now_ts()),
     )
     db.audit("admin", "image_import", target=image_id, detail={"source": str(source)})
 

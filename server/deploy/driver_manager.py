@@ -22,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 from server.config import PAYLOAD_DIR
-from server.db import db, utcnow
+from server.db import db, now_ts
 
 log = logging.getLogger("ikedeploy.drivers")
 
@@ -149,7 +149,7 @@ def start_import(source_path: str, name: str = "") -> dict:
             (pack_id, pack_name, str(source), str(target_dir), digest,
              len(inf_map), len(total_hwids),
              sum(f.stat().st_size for f in target_dir.rglob("*") if f.is_file()),
-             utcnow()))
+             now_ts()))
         db.execute_many([
             ("INSERT OR REPLACE INTO pack_hwids (pack_id, hwid, inf_name) VALUES (?, ?, ?)",
              (pack_id, hwid, inf_name))
@@ -203,7 +203,7 @@ def set_board_mapping(board_vendor: str, board_product: str, pack_id: str,
                 approved, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (board_vendor.strip(), board_product.strip(), pack_id, priority,
-         0, 1 if approved else 0, utcnow()))
+         0, 1 if approved else 0, now_ts()))
 
 
 def list_board_mappings() -> list[dict]:

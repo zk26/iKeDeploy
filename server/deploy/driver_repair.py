@@ -16,7 +16,7 @@
 import json
 import logging
 
-from server.db import db, utcnow
+from server.db import db, now_ts
 from server.deploy import driver_manager
 
 log = logging.getLogger("ikedeploy.deploy.driver_repair")
@@ -101,10 +101,10 @@ def queue_repair(machine_id: str, force: bool = False) -> dict:
         "INSERT INTO tasks (machine_id, kind, payload_json, status, created_at) "
         "VALUES (?, ?, ?, 'pending', ?)",
         (machine_id, REPAIR_TASK_KIND,
-         json.dumps(payload, ensure_ascii=False), utcnow()))
+         json.dumps(payload, ensure_ascii=False), now_ts()))
     db.execute(
         "UPDATE machines SET stage = 'repair_pending', updated_at = ? WHERE id = ?",
-        (utcnow(), machine_id))
+        (now_ts(), machine_id))
     db.audit("admin", "driver_repair_queue", target=machine_id,
              detail={"packs": [p["pack_id"] for p in plan["packs"]],
                      "uncovered": len(plan["uncovered_hwids"])})
@@ -162,6 +162,6 @@ def apply_repair_result(machine_id: str, result: dict) -> None:
     stage = "driver_problem" if count > 0 else "online"
     db.execute(
         "UPDATE machines SET stage = ?, updated_at = ? WHERE id = ?",
-        (stage, utcnow(), machine_id))
+        (stage, now_ts(), machine_id))
     db.audit("agent", "driver_repair_result", target=machine_id,
              detail={"stage": stage, "remaining": count})

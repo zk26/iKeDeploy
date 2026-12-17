@@ -30,7 +30,7 @@ from server.config import (
     SERVER_CONFIG, PXE_CONFIG, DEPLOY_CONFIG, AGENT_CONFIG,
     DATA_DIR, DATABASE_PATH,
 )
-from server.db import db, utcnow
+from server.db import db, now_ts
 from server.logger import setup_logging
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -134,7 +134,7 @@ def _overview_stats() -> dict:
         machines_total = db.query_one("SELECT COUNT(*) AS c FROM machines")["c"]
         online = db.query_one(
             "SELECT COUNT(*) AS c FROM machines WHERE last_seen IS NOT NULL "
-            "AND last_seen >= ?", (utcnow()[:10],)
+            "AND last_seen >= ?", (now_ts()[:10],)
         )["c"] if machines_total else 0
         deploying = db.query_one(
             "SELECT COUNT(*) AS c FROM machines WHERE stage IN ('deploying','installing')"

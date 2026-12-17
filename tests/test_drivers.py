@@ -10,7 +10,7 @@ os.environ.setdefault("IKEDEPLOY_DATA_DIR", tempfile.mkdtemp())
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server.db import db, utcnow  # noqa: E402
+from server.db import db, now_ts  # noqa: E402
 from server.deploy import driver_manager  # noqa: E402
 from server.main import app  # noqa: E402
 
@@ -98,7 +98,7 @@ def _seed_machine(machine_id: str, hwids: list[str], vendor: str = "ASUS",
         "board_vendor, board_product, hwids_json, problem_devices_json, "
         "stage, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'online', ?, ?)",
         (machine_id, machine_id, "AA:BB:CC:DD:EE:30", "PC-" + machine_id[-3:],
-         vendor, product, json.dumps(hwids), "[]", utcnow(), utcnow()))
+         vendor, product, json.dumps(hwids), "[]", now_ts(), now_ts()))
 
 
 def test_match_priority_exact_hwid_over_board_map():

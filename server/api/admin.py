@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from server.config import DATABASE_PATH, DATA_DIR, PAYLOAD_DIR, VERSION, PXE_CONFIG
-from server.db import db, utcnow
+from server.db import db, now_ts
 from server.pxe.service import pxe_manager
 
 log = logging.getLogger("ikedeploy.api.admin")

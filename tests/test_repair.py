@@ -12,7 +12,7 @@ os.environ.setdefault("IKEDEPLOY_DATA_DIR", tempfile.mkdtemp())
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server.db import db, utcnow  # noqa: E402
+from server.db import db, now_ts  # noqa: E402
 from server.deploy import driver_manager, driver_repair  # noqa: E402
 from server.main import app  # noqa: E402
 
@@ -39,7 +39,7 @@ def seed_machine(machine_id: str, hwids: list[str], problems: list[dict],
         (machine_id, machine_id, f"AA:BB:CC:DD:EF:{mac_suffix}",
          "PC-" + machine_id[-4:], vendor, product,
          json.dumps(hwids), json.dumps(problems, ensure_ascii=False),
-         stage, utcnow(), utcnow()))
+         stage, now_ts(), now_ts()))
 
 
 def problem(hwid: str, code: int = 28) -> dict:
@@ -157,10 +157,10 @@ def test_agent_report_triggers_repair_stage():
     db.execute(
         "INSERT OR REPLACE INTO agent_tokens (machine_id, token_hash, created_at, "
         "last_used, revoked) VALUES (?, ?, ?, ?, 0)",
-        ("rep-9", hashlib.sha256(token.encode()).hexdigest(), utcnow(), utcnow()))
+        ("rep-9", hashlib.sha256(token.encode()).hexdigest(), now_ts(), now_ts()))
     task_id = db.insert(
         "INSERT INTO tasks (machine_id, kind, status, created_at) "
-        "VALUES ('rep-9', 'install_drivers', 'dispatched', ?)", (utcnow(),))
+        "VALUES ('rep-9', 'install_drivers', 'dispatched', ?)", (now_ts(),))
 
     response = client.post(
         f"/api/v1/agents/rep-9/tasks/{task_id}/report",

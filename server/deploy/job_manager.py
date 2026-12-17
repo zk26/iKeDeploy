@@ -8,7 +8,7 @@
 
 import uuid
 
-from server.db import db, utcnow
+from server.db import db, now_ts
 from server.deploy import driver_manager
 
 VALID_TRANSITIONS = {
@@ -21,7 +21,7 @@ VALID_TRANSITIONS = {
 
 
 def _now() -> str:
-    return utcnow()
+    return now_ts()
 
 
 def create_job(name: str, image_id: str, target_machine_ids: list[str],

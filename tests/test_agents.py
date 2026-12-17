@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server.db import db, utcnow  # noqa: E402
+from server.db import db, now_ts  # noqa: E402
 from server.main import app  # noqa: E402
 
 client = TestClient(app)
@@ -81,7 +81,7 @@ def test_task_dispatch_and_dedup():
         db.execute(
             "INSERT INTO tasks (machine_id, kind, payload_json, status, created_at) "
             "VALUES (?, 'collect_inventory', ?, 'pending', ?)",
-            (machine_id, json.dumps({}), utcnow()))
+            (machine_id, json.dumps({}), now_ts()))
 
     first = client.get(f"/api/v1/agents/{machine_id}/tasks", headers=headers).json()
     assert len(first) == 3

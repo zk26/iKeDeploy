@@ -7,7 +7,7 @@ import logging
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from server.db import db, utcnow
+from server.db import db, now_ts
 
 log = logging.getLogger("ikedeploy.api.machines")
 router = APIRouter(prefix="/api/v1")
@@ -118,7 +118,7 @@ def edit_machine(machine_id: str, body: MachineEditRequest) -> dict:
         """UPDATE machines SET static_ip = ?, static_netmask = ?,
                static_gateway = ?, static_dns = ?, updated_at = ? WHERE id = ?""",
         (static_ip or None, static_netmask or None, static_gateway or None,
-         static_dns or None, utcnow(), machine_id))
+         static_dns or None, now_ts(), machine_id))
     db.audit("admin", "machine_edit", target=machine_id,
              detail={"static_ip": static_ip or None})
     updated = db.query_one("SELECT * FROM machines WHERE id = ?", (machine_id,))
@@ -134,5 +134,5 @@ def refresh_machine(machine_id: str) -> dict:
     task_id = db.insert(
         "INSERT INTO tasks (machine_id, kind, status, created_at) "
         "VALUES (?, 'collect_inventory', 'pending', ?)",
-        (machine_id, utcnow()))
+        (machine_id, now_ts()))
     return {"ok": True, "task_id": task_id}

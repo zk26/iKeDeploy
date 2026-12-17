@@ -16,7 +16,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
 from server.config import PXE_CONFIG, RESOURCE_BASE
-from server.db import db, utcnow
+from server.db import db, now_ts
 from server.deploy import disk_policy, unattend as unattend_mod
 from server.pxe import bootmenu
 

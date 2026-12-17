@@ -14,7 +14,7 @@ import time
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from server.db import db, utcnow
+from server.db import db, now_ts
 from server.deploy import job_manager
 
 log = logging.getLogger("ikedeploy.api.devices")
@@ -48,7 +48,7 @@ def quick_deploy(body: QuickDeployRequest) -> dict:
             suffix = machine["mac"].replace(":", "")[-4:].upper()
             db.execute(
                 "UPDATE machines SET hostname = ?, updated_at = ? WHERE id = ?",
-                (f"{body.hostname_prefix.strip()}-{suffix}", utcnow(),
+                (f"{body.hostname_prefix.strip()}-{suffix}", now_ts(),
                  machine["id"]))
 
     try:

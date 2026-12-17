@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 
-from server.db import Database, utcnow  # noqa: E402
+from server.db import Database, now_ts  # noqa: E402
 from server.pxe import bootmenu  # noqa: E402
 
 
@@ -17,26 +17,26 @@ def setup_db():
     database.execute(
         "INSERT INTO machines (id, mac, smbios_uuid, hostname, created_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?)",
-        ("m-001", "AA:BB:CC:DD:EE:01", "UUID-0001", "PC-01", utcnow(), utcnow()))
+        ("m-001", "AA:BB:CC:DD:EE:01", "UUID-0001", "PC-01", now_ts(), now_ts()))
     database.execute(
         "INSERT INTO machines (id, mac, smbios_uuid, hostname, created_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?)",
-        ("m-002", "AA:BB:CC:DD:EE:02", "UUID-0002", "PC-02", utcnow(), utcnow()))
+        ("m-002", "AA:BB:CC:DD:EE:02", "UUID-0002", "PC-02", now_ts(), now_ts()))
     database.execute(
         "INSERT INTO jobs (id, name, image_id, status, created_at) VALUES (?, ?, ?, ?, ?)",
-        ("job-1", "三年级装机", "img-1", "running", utcnow()))
+        ("job-1", "三年级装机", "img-1", "running", now_ts()))
     database.execute(
         "INSERT INTO job_machines (job_id, machine_id, status, created_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?)",
-        ("job-1", "m-001", "pending", utcnow(), utcnow()))
+        ("job-1", "m-001", "pending", now_ts(), now_ts()))
     # 另一个非运行中批次包含 m-002
     database.execute(
         "INSERT INTO jobs (id, name, image_id, status, created_at) VALUES (?, ?, ?, ?, ?)",
-        ("job-2", "已暂停批次", "img-1", "paused", utcnow()))
+        ("job-2", "已暂停批次", "img-1", "paused", now_ts()))
     database.execute(
         "INSERT INTO job_machines (job_id, machine_id, status, created_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?)",
-        ("job-2", "m-002", "pending", utcnow(), utcnow()))
+        ("job-2", "m-002", "pending", now_ts(), now_ts()))
     return database
 
 

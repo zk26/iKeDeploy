@@ -3,20 +3,24 @@
 设计要点（规格书 §3.1 / §5）：
 - WAL 模式 + 写操作互斥锁，避免多线程并发写冲突。
 - 连接按线程隔离（threading.local），事务短小。
-- 所有时间统一使用 UTC ISO 8601 格式。
+- 所有时间统一使用本地时间 ISO 8601 格式（带时区偏移，控制台直接展示）。
 - 覆盖规格书 §5 的全部 10 张表。
 """
 
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
 
-def utcnow() -> str:
-    """UTC ISO 8601 时间字符串。"""
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+def now_ts() -> str:
+    """本地时间 ISO 8601 字符串（带时区偏移）。
+
+    单机局域网部署工具，使用者与服务器在同一时区，直接存本地时间
+    避免控制台显示与实际相差时区；所有写入/比较成对使用本函数，语义一致。
+    """
+    return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
 SCHEMA = """
@@ -313,7 +317,7 @@ class Database:
             "VALUES (?, ?, ?, ?, ?, ?)",
             (actor, actor, action, target,
              json.dumps(detail, ensure_ascii=False) if detail else None,
-             utcnow()),
+             now_ts()),
         )
 
     def close(self) -> None:

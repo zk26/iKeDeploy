@@ -10,7 +10,7 @@ os.environ.setdefault("IKEDEPLOY_DATA_DIR", tempfile.mkdtemp())
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server.db import db, utcnow  # noqa: E402
+from server.db import db, now_ts  # noqa: E402
 from server.deploy import driver_manager, job_manager  # noqa: E402
 from server.main import app  # noqa: E402
 
@@ -30,7 +30,7 @@ def seed_machine(machine_id: str, vendor="ASUS", product="PRIME P8-01") -> None:
         "VALUES (?, ?, ?, ?, ?, ?, '[]', 'online', ?, ?)",
         (machine_id, machine_id,
          f"AA:BB:CC:DD:EE:{mac_suffix}",
-         "PC-" + machine_id[-2:], vendor, product, utcnow(), utcnow()))
+         "PC-" + machine_id[-2:], vendor, product, now_ts(), now_ts()))
 
 
 def seed_image(image_id: str) -> None:
@@ -38,7 +38,7 @@ def seed_image(image_id: str) -> None:
         "INSERT OR REPLACE INTO images (id, name, image_index, image_name, "
         "install_path, sha256, status, created_at) VALUES "
         "(?, 'win11', 6, 'Win11', 'x.wim', ?, 'ready', ?)",
-        (image_id, "c" * 64, utcnow()))
+        (image_id, "c" * 64, now_ts()))
 
 
 def make_driver_pack(hwid="PCI\\VEN_ABCD&DEV_1A2B") -> str:

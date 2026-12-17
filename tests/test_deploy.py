@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server.db import Database, utcnow  # noqa: E402
+from server.db import Database, now_ts  # noqa: E402
 from server.deploy import disk_policy, unattend as unattend_mod  # noqa: E402
 from server.main import app  # noqa: E402
 from server.pxe import bootmenu  # noqa: E402
@@ -175,20 +175,20 @@ def seed_deploy_fixtures():
     database.execute(
         "INSERT OR REPLACE INTO machines (id, mac, hostname, created_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?)",
-        ("m-d1", "AA:BB:CC:DD:EE:11", "PC-11", utcnow(), utcnow()))
+        ("m-d1", "AA:BB:CC:DD:EE:11", "PC-11", now_ts(), now_ts()))
     database.execute(
         "INSERT OR REPLACE INTO images (id, name, image_index, image_name, "
         "install_path, sha256, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         ("img-ok", "win11", 6, "Windows 11 Pro", "payload/images/img-ok/install.wim",
-         "a" * 64, "ready", utcnow()))
+         "a" * 64, "ready", now_ts()))
     database.execute(
         "INSERT OR REPLACE INTO jobs (id, name, image_id, status, "
         "destructive_authorized, apply_mode, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ("job-d1", "部署批次", "img-ok", "running", 1, "dism", utcnow()))
+        ("job-d1", "部署批次", "img-ok", "running", 1, "dism", now_ts()))
     database.execute(
         "INSERT OR REPLACE INTO job_machines (job_id, machine_id, status, "
         "created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-        ("job-d1", "m-d1", "pending", utcnow(), utcnow()))
+        ("job-d1", "m-d1", "pending", now_ts(), now_ts()))
     return database
 
 

@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from server.db import db, utcnow
+from server.db import db, now_ts
 from server.deploy import driver_manager
 
 router = APIRouter(prefix="/api/v1")

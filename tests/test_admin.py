@@ -9,7 +9,7 @@ os.environ.setdefault("IKEDEPLOY_DATA_DIR", tempfile.mkdtemp())
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server.db import db, utcnow  # noqa: E402
+from server.db import db, now_ts  # noqa: E402
 from server.main import app  # noqa: E402
 
 client = TestClient(app)
@@ -22,7 +22,7 @@ def seed_machine(machine_id: str, stage: str = "online") -> None:
         " stage, created_at, updated_at) VALUES (?, ?, ?, ?, '[]', ?, ?, ?)",
         (machine_id, machine_id,
          f"AA:BB:CC:DD:EA:{uuid.uuid4().hex[:2].upper()}",
-         "PC-" + machine_id[-4:], stage, utcnow(), utcnow()))
+         "PC-" + machine_id[-4:], stage, now_ts(), now_ts()))
 
 
 def test_overview_stats_real_data():
@@ -42,10 +42,10 @@ def test_tasks_list_and_filters():
     db.execute(
         "INSERT INTO tasks (machine_id, kind, payload_json, status, created_at) "
         "VALUES ('tk-1', 'collect_inventory', ?, 'succeeded', ?)",
-        (json.dumps({}), utcnow()))
+        (json.dumps({}), now_ts()))
     db.execute(
         "INSERT INTO tasks (machine_id, kind, status, error_message, created_at) "
-        "VALUES ('tk-1', 'install_drivers', 'failed', '驱动包下载失败', ?)", (utcnow(),))
+        "VALUES ('tk-1', 'install_drivers', 'failed', '驱动包下载失败', ?)", (now_ts(),))
 
     all_tasks = client.get("/api/v1/tasks").json()["tasks"]
     assert len(all_tasks) >= 2
@@ -62,7 +62,7 @@ def test_task_retry():
     seed_machine("tk-2")
     task_id = db.insert(
         "INSERT INTO tasks (machine_id, kind, status, error_message, created_at) "
-        "VALUES ('tk-2', 'install_drivers', 'failed', 'x', ?)", (utcnow(),))
+        "VALUES ('tk-2', 'install_drivers', 'failed', 'x', ?)", (now_ts(),))
     result = client.post(f"/api/v1/tasks/{task_id}/retry").json()
     assert result["ok"]
     task = db.query_one("SELECT * FROM tasks WHERE id = ?", (task_id,))
@@ -71,7 +71,7 @@ def test_task_retry():
     # dispatched 不可重试
     dispatched_id = db.insert(
         "INSERT INTO tasks (machine_id, kind, status, created_at) "
-        "VALUES ('tk-2', 'install_drivers', 'dispatched', ?)", (utcnow(),))
+        "VALUES ('tk-2', 'install_drivers', 'dispatched', ?)", (now_ts(),))
     assert client.post(f"/api/v1/tasks/{dispatched_id}/retry").status_code == 400
     assert client.post("/api/v1/tasks/999999/retry").status_code == 404
 

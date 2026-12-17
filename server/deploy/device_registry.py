@@ -6,7 +6,7 @@
 
 import uuid
 
-from server.db import db, utcnow
+from server.db import db, now_ts
 from server.pxe import bootmenu
 
 
@@ -30,7 +30,7 @@ def ensure_machine(mac_raw: str, ip: str = "", actor: str = "system") -> dict:
     db.execute(
         """INSERT INTO machines (id, mac, hostname, stage, created_at, updated_at)
            VALUES (?, ?, ?, 'registered', ?, ?)""",
-        (machine_id, mac, default_hostname(mac), utcnow(), utcnow()))
+        (machine_id, mac, default_hostname(mac), now_ts(), now_ts()))
     db.audit(actor, "machine_register", target=machine_id,
              detail={"mac": mac, "ip": ip or None})
     machine = db.query_one("SELECT * FROM machines WHERE id = ?", (machine_id,))

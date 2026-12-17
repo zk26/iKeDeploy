@@ -18,7 +18,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from server.config import VERSION
-from server.db import db, utcnow
+from server.db import db, now_ts
 
 log = logging.getLogger("ikedeploy.api.agents")
 router = APIRouter(prefix="/api/v1/agents")
@@ -39,7 +39,7 @@ def _auth_machine(machine_id: str, token: str) -> None:
     if not secrets.compare_digest(row["token_hash"], _hash_token(token)):
         raise HTTPException(status_code=401, detail="设备令牌校验失败")
     db.execute("UPDATE agent_tokens SET last_used = ? WHERE machine_id = ?",
-               (utcnow(), machine_id))
+               (now_ts(), machine_id))
 
 
 class RegisterRequest(BaseModel):
@@ -82,18 +82,18 @@ def register(body: RegisterRequest) -> dict:
                    architecture, agent_version, stage, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'online', ?, ?)""",
             (machine_id, body.smbios_uuid, body.mac, body.hostname, body.os_name,
-             body.os_build, body.architecture, body.agent_version, utcnow(), utcnow()))
+             body.os_build, body.architecture, body.agent_version, now_ts(), now_ts()))
     db.execute(
         "UPDATE machines SET hostname = ?, os_name = ?, os_build = ?, architecture = ?, "
         "agent_version = ?, stage = 'online', last_seen = ?, updated_at = ? WHERE id = ?",
         (body.hostname, body.os_name, body.os_build, body.architecture,
-         body.agent_version, utcnow(), utcnow(), machine_id))
+         body.agent_version, now_ts(), now_ts(), machine_id))
 
     token = secrets.token_urlsafe(32)
     db.execute(
         "INSERT OR REPLACE INTO agent_tokens (machine_id, token_hash, created_at, "
         "last_used, revoked) VALUES (?, ?, ?, ?, 0)",
-        (machine_id, _hash_token(token), utcnow(), utcnow()))
+        (machine_id, _hash_token(token), now_ts(), now_ts()))
     db.audit("agent", "register", target=machine_id, detail={"hostname": body.hostname})
 
     if body.inventory:
@@ -109,7 +109,7 @@ def heartbeat(machine_id: str, body: HeartbeatRequest,
     db.execute(
         "UPDATE machines SET stage = ?, agent_version = COALESCE(NULLIF(?, ''), agent_version), "
         "last_seen = ?, updated_at = ? WHERE id = ?",
-        (body.stage, body.agent_version, utcnow(), utcnow(), machine_id))
+        (body.stage, body.agent_version, now_ts(), now_ts(), machine_id))
     # 顺带返回待执行任务数量，Agent 减少一次无效轮询
     pending = db.query_one(
         "SELECT COUNT(*) AS c FROM tasks WHERE machine_id = ? AND status IN ('pending','dispatched')",
@@ -130,7 +130,7 @@ def pull_tasks(machine_id: str, limit: int = 5,
         changed = db.execute(
             "UPDATE tasks SET status = 'dispatched', started_at = ? "
             "WHERE id = ? AND status = 'pending'",
-            (utcnow(), task["id"]))
+            (now_ts(), task["id"]))
         if changed:  # 原子更新成功才算分发
             dispatched.append({"id": task["id"], "kind": task["kind"],
                                "payload": task["payload_json"]})
@@ -153,7 +153,7 @@ def report_task(machine_id: str, task_id: int, body: TaskReportRequest,
         "UPDATE tasks SET status = ?, finished_at = ?, result_json = ?, error_message = ? "
         "WHERE id = ?",
         ("succeeded" if body.status == "succeeded" else "failed",
-         utcnow(),
+         now_ts(),
          json.dumps(body.result, ensure_ascii=False) if body.result else None,
          body.error_message, task_id))
 
@@ -190,7 +190,7 @@ def apply_inventory(machine_id: str, inventory: dict) -> None:
          inventory.get("architecture", ""),
          json.dumps(hwids, ensure_ascii=False), json.dumps(devices, ensure_ascii=False),
          json.dumps(problem, ensure_ascii=False), stage,
-         utcnow(), utcnow(), machine_id))
+         now_ts(), now_ts(), machine_id))
 
 
 @router.post("/{machine_id}/inventory")

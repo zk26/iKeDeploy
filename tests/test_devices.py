@@ -12,7 +12,7 @@ os.environ.setdefault("IKEDEPLOY_DATA_DIR", tempfile.mkdtemp())
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server.db import db, utcnow  # noqa: E402
+from server.db import db, now_ts  # noqa: E402
 from server.deploy.device_registry import ensure_machine  # noqa: E402
 from server.main import app  # noqa: E402
 
@@ -31,7 +31,7 @@ def seed_image(image_id: str) -> None:
         "INSERT OR REPLACE INTO images (id, name, image_index, image_name, "
         "install_path, sha256, status, created_at) VALUES "
         "(?, 'win11', 6, 'Win11', 'x.wim', ?, 'ready', ?)",
-        (image_id, "d" * 64, utcnow()))
+        (image_id, "d" * 64, now_ts()))
 
 
 # ---------- 设备登记核心（PXE 应答自动登记共用） ----------

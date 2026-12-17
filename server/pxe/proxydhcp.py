@@ -10,7 +10,7 @@
 import asyncio
 import logging
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Optional
 
 from server.pxe.architecture import (
@@ -40,7 +40,7 @@ class ProxyDhcpService:
 
     def record(self, event: str, mac: str = "", detail: str = "") -> None:
         entry = {
-            "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "time": datetime.now().astimezone().isoformat(timespec="seconds"),
             "event": event,
             "mac": mac,
             "detail": detail,

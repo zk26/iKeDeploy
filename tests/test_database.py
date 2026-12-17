@@ -3,7 +3,7 @@
 import tempfile
 from pathlib import Path
 
-from server.db import Database, utcnow
+from server.db import Database, now_ts
 
 
 def make_db() -> Database:
@@ -30,7 +30,7 @@ def test_machine_roundtrip():
         "INSERT INTO machines (id, mac, hostname, board_vendor, board_product, "
         "stage, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         ("m-001", "AA:BB:CC:DD:EE:01", "PC-01", "ASUS", "PRIME B760M-K",
-         "finished", utcnow(), utcnow()),
+         "finished", now_ts(), now_ts()),
     )
     machine = database.query_one("SELECT * FROM machines WHERE id = ?", ("m-001",))
     assert machine["hostname"] == "PC-01"
@@ -41,7 +41,7 @@ def test_task_defaults():
     database = make_db()
     database.execute(
         "INSERT INTO tasks (machine_id, kind, created_at) VALUES (?, ?, ?)",
-        ("m-001", "install_drivers", utcnow()),
+        ("m-001", "install_drivers", now_ts()),
     )
     task = database.query_one("SELECT * FROM tasks ORDER BY id DESC")
     assert task["status"] == "pending"
@@ -63,7 +63,7 @@ def test_concurrent_writes():
         for i in range(20):
             database.execute(
                 "INSERT INTO audit_logs (actor, action, created_at) VALUES (?, ?, ?)",
-                (f"t{index}", "test", utcnow()),
+                (f"t{index}", "test", now_ts()),
             )
     threads = [threading.Thread(target=writer, args=(i,)) for i in range(5)]
     for thread in threads:
