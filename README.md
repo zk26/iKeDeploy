@@ -20,23 +20,6 @@
 
 ---
 
-### 关于作者
-
-**小可（GitHub: [zk26](https://github.com/zk26)）** · 一线机房运维教师
-
-<br/>
-
-### 赞赏支持
-
-<img src="docs/sponsor_qr.png" width="260" alt="赞赏码"/>
-
-*“请作者喝奶茶！”*
-
-如果 iKeDeploy 帮你省下了装机的时间，欢迎扫码请作者喝杯奶茶。
-**赞赏完全自愿，软件全部功能免费开放，与赞赏与否无关。**
-
----
-
 </div>
 
 ## ✨ 核心能力
@@ -100,3 +83,24 @@ npm run build           # electron-builder 构建 NSIS 安装包 → dist_electr
 
 本项目基于 [GPL-2.0](LICENSE) 开源发布，再分发请保留原作者署名。
 版权所有 © 小可（zk26） · iKeDeploy 开发团队
+
+---
+
+<div align="center">
+
+### 关于作者
+
+**小可（GitHub: [zk26](https://github.com/zk26)）**
+
+<br/>
+
+### 赞赏支持
+
+<img src="docs/sponsor_qr.png" width="260" alt="赞赏码"/>
+
+*“请作者喝奶茶！”*
+
+如果 iKeDeploy 帮你省下了装机的时间，欢迎扫码请作者喝杯奶茶。
+**赞赏完全自愿，软件全部功能免费开放，与赞赏与否无关。**
+
+</div>
