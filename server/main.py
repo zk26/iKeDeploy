@@ -231,6 +231,13 @@ def page_pxe(request: Request):
         _base_context(request, "pxe", page=MODULE_PAGES["pxe"]))
 
 
+@app.get("/about")
+def page_about(request: Request):
+    """关于页：项目介绍 / 作者信息 / 赞赏支持。"""
+    return templates.TemplateResponse(request, "about.html",
+                                      _base_context(request, "about"))
+
+
 @app.get("/{module}")
 def page_module(request: Request, module: str):
     """后续阶段模块页面：统一占位布局。"""

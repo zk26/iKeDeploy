@@ -26,6 +26,9 @@
         <span class="nav-icon">{{ nav_icons[key] | default('◇') }}</span>{{ meta.title }}
       </a>
       {% endfor %}
+      <a href="/about" class="nav-item {% if active == 'about' %}active{% endif %}">
+        <span class="nav-icon">✦</span>关于
+      </a>
     </nav>
     <div class="sidebar-foot">
       <div class="foot-line">教师机统一装机管理平台</div>
@@ -35,7 +38,7 @@
   <main class="main">
     <header class="topbar">
       <div class="topbar-title">
-        <h1>{% block page_title %}{% if active == 'overview' %}系统概览{% else %}{{ modules[active].title }}{% endif %}{% endblock %}</h1>
+        <h1>{% block page_title %}{% if active == 'overview' %}系统概览{% elif active == 'about' %}关于{% else %}{{ modules[active].title }}{% endif %}{% endblock %}</h1>
         <span class="slogan">{{ app_slogan }}</span>
       </div>
       <div class="topbar-right">

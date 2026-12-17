@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="panel">
+  <div class="panel-head">关于 iKeDeploy</div>
+  <div class="panel-body">
+    <div class="about-hero">
+      <img class="about-logo" src="/static/img/logo.png" alt="iKeDeploy" draggable="false">
+      <div>
+        <div class="about-name">iKeDeploy <span class="small">ikee装机中心</span></div>
+        <div class="about-slogan">{{ app_slogan }}</div>
+        <div style="margin-top:6px">
+          <span class="badge ok">v{{ version }}</span>
+          <span class="badge">GPL-2.0 开源</span>
+          <span class="badge">PXE 网络批量装机</span>
+        </div>
+      </div>
+    </div>
+    <p class="about-text">
+      iKeDeploy 是一款面向机房与教学场景的 Windows 批量装机工具：教师机一键开启 PXE 服务，
+      局域网内的学生机开机即被自动发现并登记，勾选设备、选择镜像、确定选项后即可批量完成
+      系统部署——磁盘分区、镜像下载、无人值守安装、驱动匹配、Agent 回收一气呵成。
+    </p>
+    <p class="about-text">
+      核心能力：镜像管理（ISO 导入/校验）、驱动中心（硬件 ID 匹配与批量装驱动）、
+      设备管理（PXE 应答自动登记、固定 IP、快速装机）、无人值守安装开关、
+      部署任务全程可观测。软件遵循 GPL-2.0 许可证开源，源码持续同步更新。
+    </p>
+    <div class="about-links">
+      <span>项目主页：<a href="https://ikee002.top" target="_blank" rel="noopener">ikee002.top</a></span>
+      <span>GitHub：<a href="https://github.com/zk26/iKeDeploy" target="_blank" rel="noopener">github.com/zk26/iKeDeploy</a></span>
+      <span>Gitee 镜像：<a href="https://gitee.com/ikee002/iKeDeploy" target="_blank" rel="noopener">gitee.com/ikee002/iKeDeploy</a></span>
+    </div>
+  </div>
+</div>
+
+<div class="panel-grid">
+  <div class="panel">
+    <div class="panel-head">关于作者</div>
+    <div class="panel-body">
+      <div class="kv"><span>作者</span><b>小可（ZKe²⁶ / ikee002）</b></div>
+      <div class="kv"><span>角色</span><span>iKeDeploy 作者 · 一线机房运维教师</span></div>
+      <div class="kv"><span>联系</span><span>主页 <a href="https://ikee002.top" target="_blank" rel="noopener">ikee002.top</a></span></div>
+      <p class="placeholder-tip" style="margin-top:10px">
+        本软件为免费开源软件，供教学与运维场景使用。如果你在使用中遇到问题或有改进建议，
+        欢迎到 GitHub 仓库提 Issue。
+      </p>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">赞赏支持</div>
+    <div class="panel-body about-sponsor">
+      <img class="sponsor-qr" src="/static/img/sponsor_qr.png" alt="赞赏码" draggable="false">
+      <p class="about-text" style="text-align:center">
+        “请作者喝奶茶！”<br>
+        如果 iKeDeploy 帮你省下了装机的时间，欢迎扫码请作者喝杯奶茶。<br>
+        <span class="small">赞赏完全自愿，软件全部功能免费开放，与赞赏与否无关。</span>
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}
