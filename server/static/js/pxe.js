@@ -37,6 +37,16 @@
     return !['idle', 'done', 'error'].includes(autoStatus.stage);
   }
 
+  /* 按钮位内嵌进度条：有百分比显示实进度，无百分比（未知总量/构建阶段）用滚动动画占位 */
+  function renderCellProgress(percent, label) {
+    const fill = percent != null
+      ? '<div class="cell-progress-fill" style="width:' + percent + '%"></div>'
+      : '<div class="cell-progress-fill indeterminate"></div>';
+    const text = percent != null ? label + ' ' + percent + '%' : label + '…';
+    return '<div class="cell-progress"><div class="cell-progress-bar">' + fill + '</div>' +
+      '<span class="cell-progress-text">' + text + '</span></div>';
+  }
+
   async function refreshBootFiles() {
     try {
       const r = await fetch('/api/v1/boot/catalog');
@@ -46,9 +56,8 @@
         let action = '<span class="placeholder-tip">-</span>';
         if (f.kind === 'download') {
           if (dlStatus.state === 'downloading' && dlStatus.name === f.name) {
-            // 当前下载任务：按钮显示百分比（服务器未给出总大小时显示省略号）
-            const pct = dlStatus.percent != null ? ' ' + dlStatus.percent + '%' : '…';
-            action = '<button class="btn" disabled>下载中' + pct + '</button>';
+            // 当前下载任务：按钮位置变为进度条（服务器未给出总大小时用滚动动画占位）
+            action = renderCellProgress(dlStatus.percent, '下载中');
           } else if (dlStatus.state === 'downloading') {
             action = '<button class="btn btn-plain" disabled>排队等待</button>';
           } else {
@@ -58,7 +67,8 @@
           }
         } else if (f.kind === 'build') {
           if (autoBusy()) {
-            action = '<button class="btn" disabled>部署中…</button>';
+            // 一键部署进行中：四个 WinPE 文件的按钮位置变为滚动进度条，结束后恢复按钮
+            action = renderCellProgress(null, '部署中');
           } else {
             action = f.exists
               ? '<span class="badge ok">ADK 构建</span>'
@@ -77,7 +87,7 @@
     } catch (e) { /* 保留旧状态 */ }
   }
 
-  /* 下载任务 1 秒轮询：按钮显示 下载中 xx%，结束后刷新清单并提示失败原因 */
+  /* 下载任务 1 秒轮询：按钮位进度条实时推进，结束后刷新清单并提示失败原因 */
   let dlTimer = null;
 
   async function pollDownload() {
@@ -140,7 +150,7 @@
         bar.style.display = 'block';
       }
     }
-    // 一键部署期间四个 WinPE 按钮显示「部署中…」，结束后恢复并刷新清单
+    // 一键部署期间四个 WinPE 按钮位置显示滚动进度条，结束后恢复按钮并刷新清单
     refreshBootFiles();
   }
 

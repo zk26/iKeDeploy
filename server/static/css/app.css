@@ -204,6 +204,29 @@ body {
 .btn-plain:hover { border-color: var(--accent); }
 .danger-text { color: var(--warn); }
 
+/* 按钮位内嵌进度条：下载/部署进行中替换原按钮，完成后按钮自动恢复 */
+.cell-progress { width: 96px; }
+.cell-progress-bar {
+  height: 8px; border-radius: 999px; background: var(--accent-soft);
+  border: 1px solid var(--line); overflow: hidden;
+}
+.cell-progress-fill {
+  height: 100%; background: var(--accent); border-radius: 999px;
+  transition: width .4s ease;
+}
+.cell-progress-fill.indeterminate {
+  width: 40%;
+  animation: cellProgressSlide 1.1s ease-in-out infinite;
+}
+@keyframes cellProgressSlide {
+  0% { margin-left: -40%; }
+  100% { margin-left: 100%; }
+}
+.cell-progress-text {
+  display: block; margin-top: 4px; font-size: 11px;
+  color: var(--accent); text-align: center; white-space: nowrap;
+}
+
 /* 响应式 */
 @media (max-width: 1200px) {
   .stat-grid { grid-template-columns: repeat(3, 1fr); }
