@@ -36,12 +36,10 @@
     <div class="panel-body">
       <div class="kv"><span>服务端地址</span><b>{{ stats.server_ip }}:{{ stats.port }}</b></div>
       <div class="kv"><span>ProxyDHCP</span>
-        {% if stats.pxe_enabled %}<span class="badge run">已开启</span>
-        {% else %}<span class="badge">关闭</span>{% endif %}
+        <span id="ov-pxe-badge" class="badge">关闭</span>
       </div>
       <div class="kv"><span>DRY-RUN</span>
-        {% if stats.pxe_dry_run %}<span class="badge ok">默认安全模式</span>
-        {% else %}<span class="badge warn">正式应答</span>{% endif %}
+        <span id="ov-dryrun-badge" class="badge ok">默认安全模式</span>
       </div>
     </div>
   </div>

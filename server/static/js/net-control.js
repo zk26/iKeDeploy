@@ -43,6 +43,17 @@
       dryBtn.textContent = dryRun ? 'DRY-RUN 已开启（点击关闭）' : 'DRY-RUN 已关闭（点击开启）';
       dryBtn.classList.toggle('danger', !dryRun);
     }
+    // 网络服务状态卡片的徽章随轮询同步（原为 Jinja 服务端渲染，切换后要整页刷新才变，显得"更新慢"）
+    const pxeBadge = document.getElementById('ov-pxe-badge');
+    if (pxeBadge) {
+      pxeBadge.textContent = enabled ? '已开启' : '关闭';
+      pxeBadge.className = enabled ? 'badge run' : 'badge';
+    }
+    const dryBadge = document.getElementById('ov-dryrun-badge');
+    if (dryBadge) {
+      dryBadge.textContent = dryRun ? '默认安全模式' : '正式应答';
+      dryBadge.className = dryRun ? 'badge ok' : 'badge warn';
+    }
     renderRangeRows(s.answer_ranges, s.suggested_range);
   }
 
