@@ -1,6 +1,6 @@
 {
   "name": "ikedeploy",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "iKeDeploy｜ikee装机中心 - PXE Windows 批量装机系统",
   "main": "electron/iKeDeploy-main.js",
   "author": "ikee002",
