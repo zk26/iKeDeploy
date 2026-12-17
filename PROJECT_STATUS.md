@@ -127,6 +127,21 @@ Phase 10 完成（统一管理与收尾：概览/任务/日志/设置四页真�
   从 UI 移除；⑤jobs 表新增 unattended/hostname_prefix/custom_password 列（幂等迁移），deploy task
   携带 unattended flag，WinPE deploy.ps1 关闭时跳过 unattend.xml（SetupComplete 原生钩子仍装
   Agent，回执照常）；⑥DRY-RUN 默认改为关闭。旧 machines.html/js、jobs.html/js 已删除
+- 安装向导细化（2026-12-17）：安装程序从"一路下一步"改为标准向导流程——①许可协议页（build/license.txt
+  中文协议：GPL-2.0 简述、部署风险提示、免责条款，package.json nsis.license 即自动插入 MUI_PAGE_LICENSE，
+  升级安装 /updated 自动跳过）；②安装位置选择（allowToChangeInstallationDirectory，原有）；③快捷方式
+  选项页（build/installer.nsh customPageAfterChangeDir 钩子，目录页之后 nsDialogs 自定义页，勾选
+  桌面/开始菜单快捷方式，默认全勾；electron-builder 先创建快捷方式，customInstall 里按勾选删除不需要的，
+  开始菜单不勾时完成页"运行程序"回退 $INSTDIR exe）。NSIS 模板经验教训（勿重蹈）：
+  ⑴自定义 include（build/installer.nsh）被包含在 MUI2 宏定义之前，MUI_HEADER_TEXT 宏不可用，
+  需 SendMessage 到头部控件（标题 ID 1037、副标题 1038，WM_SETTEXT=0x000C）；
+  ⑵${isUpdated} 宏依赖 StdUtils 插件，在自定义脚本上下文报 "Plugin not found"，检测 /updated 参数
+  应改用 FileFunc.nsh 的 ${GetParameters}/${GetOptions}；
+  ⑶electron-builder 卸载器构建（BUILD_UNINSTALLER defined）也会编译自定义 include，自定义页面函数
+  （Page custom 引用的 Create/Leave）和 Var 声明必须各自用 !ifndef BUILD_UNINSTALLER 包裹，
+  否则 "not referenced"/"not set" 警告被当错误导致构建失败；
+  ⑷Var 声明必须在自定义文件顶层，放 customInit（.onInit 内）会因编译顺序早于页面函数报
+  "var not recognized"；⑸makensis warning 即 error，UTF-8 中文文本需带 BOM
 - 真机部署链（PXE→WinPE→DISM→BCDBoot→OOBE→Agent）未实测，需要 ADK、iPXE、wimboot、官方 ISO 与学生机
 - 测试统一使用 tests/conftest.py 设定的临时数据目录，勿在测试文件内再设置 IKEDEPLOY_DATA_DIR
 - 图标待用户提供 logo 后替换（当前为 Electron 默认图标 + 内置字符占位 logo）
@@ -137,6 +152,7 @@ Phase 10 完成（统一管理与收尾：概览/任务/日志/设置四页真�
 - build/icon.ico：应用/安装器图标（electron-builder 默认取 build/icon.ico）
 - server/static/img/logo.png（侧边栏 40×40 显示）、favicon.png（页面标签）、assets/icon.png（开发模式窗口图标）
 
+- 安装向导细化（未发版，2026-12-17）：许可协议页 + 安装位置选择 + 快捷方式勾选页（详见"已知问题"）
 - v1.0.1（2026-12-16）：更新安装不再静默（去掉 /S，显示 NSIS 安装向导，远程/自动化仍可自行
   附加 /S 静默）；确认检查更新全程无弹窗（仅发现新版本时弹窗提醒，"已是最新/检查失败"只显示
   右上角状态）；沿用 v1.0.0 之后的启动自动检查 + 暂不更新挂红点 + 检查阶段不弹进度窗
