@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, net, shell } = require('elect
 const { createUpdater } = require('./iKeDeploy-update');
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -227,6 +228,16 @@ async function checkForUpdates() {
   }
 }
 
+/* 清理历次更新残留的临时安装包（更新成功路径下安装程序运行中被锁定无法即时删除，
+   启动时兜底清扫；个别仍被占用的文件删除失败静默跳过） */
+async function cleanupUpdateTemp() {
+  try {
+    const entries = await fs.promises.readdir(os.tmpdir(), { withFileTypes: true });
+    await Promise.all(entries.filter(e => e.isDirectory() && e.name.startsWith('ikedeploy-update-'))
+      .map(e => fs.promises.rm(path.join(os.tmpdir(), e.name), { recursive: true, force: true }).catch(() => {})));
+  } catch (e) { /* 清理失败不影响运行 */ }
+}
+
 async function installUpdate() {
   dismissedVersion = null; // 用户选择了更新，红点提示清除
   setUpdateState({ busy: true, status: '正在下载更新…' });
@@ -435,6 +446,7 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     logLine('info', '应用就绪，开始启动服务端内核');
+    void cleanupUpdateTemp(); // 后台清理历次更新残留的临时安装包
     try {
       startServer();
       await waitForServer(90000);
